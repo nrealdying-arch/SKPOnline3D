@@ -5,7 +5,7 @@ export type ListingStatus = 'ACTIVE' | 'SOLD' | 'CANCELLED';
 export interface Listing { id: string; sellerId: string; sellerName: string; item: Item; price: number; at: number; status: ListingStatus; fee?: number; flag?: string; holdUntil?: number }
 export type SortKey = 'new' | 'price' | '-price' | 'power' | StatKey;
 export interface MarketQuery { text?: string; type?: string; cls?: string; tier?: number; sort?: SortKey; page?: number }
-export interface MarketPage { rows: Listing[]; total: number; page: number; pages: number }
+export interface MarketPage { rows: Listing[]; total: number; page: number; pages: number; /** เซิร์ฟเวอร์ปิดปรับปรุงตลาดได้โดยเกมไม่หยุด */ mode?: 'open' | 'readonly' | 'closed' }
 export const PAGE = 20, FEE = 0.05, MAX_LISTINGS = 20, MAX_PRICE = 50_000_000;
 /** สัญญาเดียวที่ UI รู้จัก: เฟส 2 = LocalMarketplace, เฟส 3 = ตัวที่คุยกับเซิร์ฟเวอร์
  *  ทุกคำสั่งที่ขยับเงิน/ของรับ key (Idempotency-Key): ส่งซ้ำด้วย key เดิมต้องได้ผลเดิม ไม่ทำซ้ำ */

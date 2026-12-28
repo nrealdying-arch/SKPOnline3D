@@ -36,7 +36,7 @@ export class Hud {
       const s = this.slots[i], ic = s.b.children[1] as HTMLElement, em = s.b.children[2] as HTMLElement; if (i === 3) { const p = c.inv.filter(q => ITEMS[q.id].heal), n = p.reduce((a, q) => a + q.qty, 0); this.set(ic, ITEMS[p[0]?.id ?? 'potion_s'].icon); this.set(em, String(n)); s.b.classList.toggle('no', !n); continue; }
       const id = c.bar[i], k = id ? SKILLS[id] : undefined; this.set(ic, k?.icon ?? ''); this.set(em, k ? String(k.sp) : ''); if (k && s.b.title !== L(k.name)) s.b.title = L(k.name); const left = k ? Math.max(0, (me.cds[id!] ?? 0) - now) : 0; this.scale(s.i, `scaleY(${k ? (left / k.cd).toFixed(2) : 0})`); this.set(s.n, left > 0 ? String(Math.ceil(left)) : ''); s.b.classList.toggle('no', !k || c.sp < k.sp);
     }
-    e.botB.classList.toggle('on', bot); this.set(e.bot, t(bot ? 'bot_on' : 'bot_off')); this.set(e.botS, matchMedia('(pointer:coarse)').matches ? '' : 'F');
+    e.botB.classList.toggle('on', bot); this.set(e.bot, t(bot ? 'bot_on' : 'bot_off')); const touch = matchMedia('(pointer:coarse)').matches; this.set(e.botS, bot ? t(touch ? 'bot_tap' : 'bot_how') : touch ? '' : 'F');
     this.menu.forEach((m, i) => { const n = m.badge?.() ?? 0, d = e['dot' + i]; if (d.hidden !== !n) d.hidden = !n; this.set(d, String(n)); });
     if (this.dead.hidden === me.dead) this.dead.hidden = !me.dead; const show = !!talk && !me.dead; if (this.talkBtn.hidden === show) this.talkBtn.hidden = !show; if (talk) this.set(this.talkBtn, talk);
   }

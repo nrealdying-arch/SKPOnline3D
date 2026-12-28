@@ -4,16 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#bfe3f5">
+<script>
+// ทำงานก่อนตัวเกมเสมอ: ถ้าไฟล์เกมโหลดไม่ได้หรือเบราว์เซอร์เก่าเกินไป ให้บอกสาเหตุและมีปุ่มลองใหม่ ไม่ค้างเงียบ
+(function () {
+  var W = window, D = document, done = false;
+  W.__skpRetry = function () { location.replace(location.pathname + '?r=' + Date.now()); };
+  function show(msg, why) {
+    if (done || W.__skpBoot) return;
+    var m = D.getElementById('bootMsg');
+    if (!m || !D.getElementById('bootRetry')) return setTimeout(function () { show(msg, why); }, 200);
+    done = true; m.textContent = msg; D.getElementById('bootBox').hidden = true; D.getElementById('bootPct').hidden = true;
+    D.getElementById('bootWhy').textContent = why; D.getElementById('bootWhy').hidden = false; D.getElementById('bootRetry').hidden = false;
+  }
+  W.addEventListener('error', function (e) {
+    var t = e.target;
+    if (t && t.tagName === 'SCRIPT') show('โหลดไฟล์เกมไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่ / Could not load the game files', 'script: ' + t.src);
+    else if (t === W) show('เบราว์เซอร์นี้เปิดเกมไม่ได้ ลองอัปเดตหรือใช้ Chrome, Edge, Safari รุ่นใหม่ / Please update your browser', String(e.message));
+  }, true);
+  if (!('noModule' in D.createElement('script'))) show('เบราว์เซอร์เก่าเกินไป กรุณาอัปเดต / Please update your browser', 'no module support');
+  setTimeout(function () { show('โหลดนานผิดปกติ ตรวจอินเทอร์เน็ตแล้วลองใหม่ / Loading is taking too long', 'timeout'); }, 25000);
+})();
+</script>
 <title>SKP Online 3D</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='16' height='32' fill='%23ff86b6'/><rect x='16' width='16' height='32' fill='%2359b9f2'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="./ui/style.css">
 </head>
 <body>
 <canvas id="view"></canvas><canvas id="overlay"></canvas>
 <div id="hud" hidden></div>
-<div id="boot"><div class="card"><h1><span>SKP</span> Online 3D</h1><p id="bootMsg">กำลังโหลดโรงเรียน…</p><div class="bar"><i id="bootBar"></i></div><form id="start" hidden><input id="nick" maxlength="14" autocomplete="off" placeholder="ชื่อตัวละคร / Name"><button class="btn pri" type="submit">เข้าเล่น / Play</button></form></div></div>
+<div id="boot"><div class="card"><h1><span>SKP</span> Online 3D</h1><p id="bootMsg">กำลังโหลดโรงเรียน…</p><div class="bar" id="bootBox" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="กำลังโหลด / Loading"><i id="bootBar"></i></div><small id="bootPct"></small><small id="bootWhy" hidden></small><button id="bootRetry" class="btn pri" type="button" onclick="__skpRetry()" hidden>ลองใหม่ / Retry</button><form id="start" hidden><input id="nick" maxlength="14" autocomplete="off" placeholder="ชื่อตัวละคร / Name"><button class="btn pri" type="submit">เข้าเล่น / Play</button></form></div></div>
 <script type="module" src="./main.ts"></script>
+<noscript>เกมนี้ต้องเปิดใช้ JavaScript / This game needs JavaScript.</noscript>
 </body>
 </html>

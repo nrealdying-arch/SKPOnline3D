@@ -1,21 +1,24 @@
 import { ITEMS } from '../data/index.ts';
+import { local } from '../core/store.ts';
+import { MARKET_KEY as KEY, commitTrade, ownsTab } from '../systems/storage.ts';
 import { INV_MAX, addItem, fairValue, makeGear, makeItem, newUid, stackable, takeItem } from '../systems/inventory.ts';
 import type { Character, Item, Result } from '../types.ts';
 import { FEE, MAX_LISTINGS, MAX_PRICE, feeOf, queryListings, type Listing, type MarketQuery, type MarketplaceService } from './marketCore.ts';
 export * from './marketCore.ts';
 /** NPC ใช้เงินซื้อของผู้เล่นได้จำกัดต่อชั่วโมง กันเงินเฟ้อจากตลาดจำลอง */
 const BUDGET_HR = 30_000, BUDGET_MAX = 300_000;
+type Kv = { getItem(k: string): string | null; setItem(k: string, v: string): unknown; removeItem?(k: string): void };
 interface Store { v: 1; listings: Listing[]; tick: number; budget: number; done: Record<string, Result> }
-const KEY = 'skp-online-market', NAMES = ['พี่มอส ม.6', 'น้องพลอย', 'กัปตันบอล', 'เด็กแล็บ', 'MintSKP', 'ครัวป้านก', 'Beam_4/5', 'ห้องดนตรี', 'NongTech', 'เจ๊สหกรณ์'];
-export const clearMarket = () => localStorage.removeItem(KEY);
+const NAMES = ['พี่มอส ม.6', 'น้องพลอย', 'กัปตันบอล', 'เด็กแล็บ', 'MintSKP', 'ครัวป้านก', 'Beam_4/5', 'ห้องดนตรี', 'NongTech', 'เจ๊สหกรณ์'];
+export const clearMarket = () => local.removeItem(KEY);
 /** ตลาดจำลองในเครื่อง: NPC ตั้งขายของ และทยอยมาซื้อของผู้เล่นเมื่อราคาสมเหตุสมผล */
 export class LocalMarketplace implements MarketplaceService {
-  readonly online = false; private s: Store; private ch: Character; private fee: () => number; private save: () => void; private rng: () => number; private now: () => number; private kv: Pick<Storage, 'getItem' | 'setItem'>;
-  constructor(ch: Character, fee: () => number, save: () => void, o: { rng?: () => number; now?: () => number; kv?: Pick<Storage, 'getItem' | 'setItem'> } = {}) {
-    this.ch = ch; this.fee = fee; this.save = save; this.rng = o.rng ?? Math.random; this.now = o.now ?? Date.now; this.kv = o.kv ?? localStorage;
+  readonly online = false; private s: Store; private ch: Character; private fee: () => number; private save: () => void; private rng: () => number; private now: () => number; private kv: Kv;
+  constructor(ch: Character, fee: () => number, save: () => void, o: { rng?: () => number; now?: () => number; kv?: Kv } = {}) {
+    this.ch = ch; this.fee = fee; this.save = save; this.rng = o.rng ?? Math.random; this.now = o.now ?? Date.now; this.kv = o.kv ?? local;
     let s: Store | null = null; try { s = JSON.parse(this.kv.getItem(KEY) ?? 'null'); } catch { /* เริ่มใหม่ */ }
     this.s = s && s.v === 1 && Array.isArray(s.listings) ? s : { v: 1, listings: [], tick: this.now(), budget: BUDGET_HR, done: {} };
-    this.s.listings = this.s.listings.filter(l => ITEMS[l.item?.id]); this.life();
+    const mine = new Set([...ch.inv, ...ch.storage, ...Object.values(ch.equip)].map(i => i?.uid)); this.s.listings = this.s.listings.filter(l => ITEMS[l.item?.id] && !(l.sellerId === ch.id && l.status === 'ACTIVE' && mine.has(l.item.uid))); this.life();   // ของที่อยู่กับตัวแล้วต้องไม่อยู่ในตลาดซ้ำ
   }
   feeRate() { return FEE * (1 - this.fee()); }
   /** ของจากผู้เล่นคนอื่น (NPC) + โอกาสที่ของเราจะขายออกตามเวลาที่ผ่านไป */
@@ -31,9 +34,9 @@ export class LocalMarketplace implements MarketplaceService {
     return { id: newUid(), sellerId: 'npc' + Math.floor(this.rng() * NAMES.length), sellerName: NAMES[Math.floor(this.rng() * NAMES.length)], item, price: Math.max(1, Math.round(fairValue(item) * item.qty * (1.02 + this.rng() * 0.8))), at, status: 'ACTIVE' };
   }
   private sold(l: Listing) { l.status = 'SOLD'; l.fee = feeOf(l.price, this.feeRate()); }
-  private persist() { this.kv.setItem(KEY, JSON.stringify(this.s)); }
+  private persist() { if (this.kv === local && !ownsTab()) return; this.kv.setItem(KEY, JSON.stringify(this.s)); }
   /** ทำงานครั้งเดียวต่อ key แล้วบันทึกตลาดกับตัวละครต่อเนื่องกันทันที */
-  private once(key: string, f: () => Result): Result { const old = this.s.done[key]; if (old) return old; const r = f(); if (r.ok) { this.s.done[key] = r; const ks = Object.keys(this.s.done); if (ks.length > 200) delete this.s.done[ks[0]]; this.persist(); this.save(); } return r; }
+  private once(key: string, f: () => Result): Result { const old = this.s.done[key]; if (old) return old; if (this.kv === local && !ownsTab()) return { ok: false, err: 'other_tab' }; const r = f(); if (r.ok) { this.s.done[key] = r; const ks = Object.keys(this.s.done); if (ks.length > 200) delete this.s.done[ks[0]]; if (this.kv === local) commitTrade(this.ch, JSON.stringify(this.s)); else this.persist(); this.save(); } return r; }
   async search(q: MarketQuery) { this.life(); return queryListings(this.s.listings.filter(l => l.sellerId !== this.ch.id), q); }
   async mine() { this.life(); return this.s.listings.filter(l => l.sellerId === this.ch.id).sort((a, b) => b.at - a.at); }
   async sell(uid: string, qty: number, price: number, key: string) {

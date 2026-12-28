@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { BlobShadows } from './core/blobShadow.ts';
 import { IsoCamera } from './core/camera.ts';
 import { Engine } from './core/engine.ts';
+import { BootError } from './core/load.ts';
+import { local, session } from './core/store.ts';
 import { Input } from './core/input.ts';
 import { ITEMS, MONSTERS, WORLD } from './data/index.ts';
 import { ShotFx } from './entities/shotFx.ts';
@@ -13,12 +15,13 @@ import { JOB_REQ } from './systems/classSystem.ts';
 import { AutoBot } from './systems/autoBot.ts';
 import { LocalMarketplace, clearMarket } from './services/marketplaceService.ts';
 import { LocalSession, type Session } from './systems/session.ts';
-import { clearSave, loadSave, newCharacter } from './systems/storage.ts';
+import { TAB_KEY, claimTab, clearSave, loadSave, newCharacter, ownsTab } from './systems/storage.ts';
 import type { Cmd, GameEvent } from './types.ts';
 import { BagPanel } from './ui/bagPanel.ts';
 import { BotPanel } from './ui/botPanel.ts';
 import type { Ui } from './ui/dom.ts';
 import { Panel } from './ui/dom.ts';
+import { bootScreen } from './ui/bootScreen.ts';
 import { ChatBox } from './ui/chatBox.ts';
 import { ConnectionBanner } from './ui/connectionBanner.ts';
 import { GuildModal } from './ui/guildModal.ts';
@@ -44,24 +47,31 @@ import { Campus } from './world/campusLoader.ts';
 import { zoneAt } from './world/zones.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const engine = new Engine($<HTMLCanvasElement>('view')), cam = new IsoCamera(), campus = new Campus(), blobs = new BlobShadows(), over = new Overlay($<HTMLCanvasElement>('overlay'));
-engine.scene.add(campus.group, blobs.mesh);
-const resize = () => { const w = innerWidth, h = innerHeight; engine.renderer.setSize(w, h, false); cam.resize(w, h); over.resize(w, h); }; addEventListener('resize', resize); resize();
+let engine!: Engine, cam!: IsoCamera, campus!: Campus, blobs!: BlobShadows, over!: Overlay, saveNow = () => {};
+/** สร้างจอภาพใน boot เพื่อให้เครื่องที่เปิด WebGL ไม่ได้เห็นสาเหตุ แทนที่จะค้างหน้าโหลด */
+function setup() {
+  engine = new Engine($<HTMLCanvasElement>('view')); cam = new IsoCamera(); campus = new Campus(); blobs = new BlobShadows(); over = new Overlay($<HTMLCanvasElement>('overlay')); engine.scene.add(campus.group, blobs.mesh); addEventListener('resize', resize); resize();
+  engine.onCrash = e => { saveNow(); bootScreen.fail(e); };
+  // การ์ดจอหลุด (พบบ่อยบนมือถือหลังสลับแอป): บันทึก แล้วเปิดใหม่เองครั้งเดียวต่อนาที กันวนรีโหลด
+  engine.onLost = () => { saveNow(); const last = Number(session.getItem('skp-lost') ?? 0); session.setItem('skp-lost', String(Date.now())); if (Date.now() - last > 60_000) location.reload(); else bootScreen.fail(new BootError('lost', 'webglcontextlost')); };
+}
+const resize = () => { const w = innerWidth, h = innerHeight; engine.renderer.setSize(w, h, false); cam.resize(w, h); over.resize(w, h); };
 
 const OFFLINE = 'skp-online-offline';
 async function connect(name: string) { const s = new NetSession(campus.grid, new Auth(), new WebSocketTransport(WS_URL)); await s.start(name); return s; }
 async function boot() {
-  const bar = (k: number) => { $('bootBar').style.width = Math.round(k * 100) + '%'; };
-  const ask = () => new Promise<string>(ok => { $('bootMsg').textContent = t('boot'); $('start').hidden = false; $('nick').focus(); $<HTMLFormElement>('start').onsubmit = e => { e.preventDefault(); $('start').hidden = true; ok($<HTMLInputElement>('nick').value.trim().slice(0, 14) || 'นักเรียนใหม่'); }; });
+  Object.assign(window, { __skpBoot: true }); if (location.search.startsWith('?r=')) history.replaceState(null, '', location.pathname);
+  const bar = (k: number) => bootScreen.bar(k), slow = (n: number, of: number) => bootScreen.say(`${t('bs_slow')} (${n}/${of})`);
   try {
-    await campus.init(bar); const old = loadSave(), wantOnline = onlineConfigured && sessionStorage.getItem(OFFLINE) !== '1'; let name = ''; await campus.preload(old?.x ?? WORLD.spawn[0], old?.z ?? WORLD.spawn[1], bar);
-    if (wantOnline) { if (!hasDevice()) name = await ask(); $('bootMsg').textContent = t('cn_connecting'); try { const s = await connect(name); await campus.preload(s.me.x, s.me.z, bar); return play(s); } catch (e) { console.warn('online unavailable', e); } }
-    play(new LocalSession(campus.grid, old ?? newCharacter(name || await ask())));
-  } catch (e) { console.error(e); $('bootMsg').textContent = t('boot_fail'); }
+    bootScreen.say(t('bs_map')); bar(0.02); setup(); await campus.init(bar, slow); bootScreen.say(t('bs_near'));
+    const old = loadSave(), wantOnline = onlineConfigured && session.getItem(OFFLINE) !== '1'; let name = ''; await campus.preload(old?.x ?? WORLD.spawn[0], old?.z ?? WORLD.spawn[1], bar, slow);
+    if (wantOnline) { if (!hasDevice()) name = await bootScreen.ask(); bootScreen.say(t('cn_connecting')); try { const s = await connect(name); await campus.preload(s.me.x, s.me.z, bar, slow); return play(s); } catch (e) { if (e instanceof BootError) throw e; console.warn('online unavailable', e); } }
+    const ch = old ?? newCharacter(name || await bootScreen.ask()); claimTab(); play(new LocalSession(campus.grid, ch));
+  } catch (e) { bootScreen.fail(e); }
 }
 
 function play(s: Session) {
-  $('boot').remove(); $('hud').hidden = false; const net = s instanceof NetSession ? s : null, goOffline = () => { sessionStorage.setItem(OFFLINE, '1'); location.reload(); };
+  bootScreen.done(); $('hud').hidden = false; saveNow = () => s.save(); const net = s instanceof NetSession ? s : null, goOffline = () => { session.setItem(OFFLINE, '1'); location.reload(); };
   const crowd = new Crowd(engine.scene), others = new Map<string, Human>();
   let look = s.me.ch.cls; const me = new Human(classLook(look)), fx = new ShotFx(engine.scene), npcs = makeNpcs(), bot = new AutoBot(), actors = new Map<string, MobActor>(); engine.scene.add(me.root, ...npcs.map(n => n.h.root));
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.78, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff3d74', transparent: true, opacity: 0.85, depthWrite: false })); const mark = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.36, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false })); const burst = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, depthWrite: false })); burst.visible = mark.visible = ring.visible = false; engine.scene.add(ring, mark, burst); let burstR = 0;
@@ -78,16 +88,19 @@ function play(s: Session) {
   const hud = new Hud($('hud'), { bot: setBot, skill: i => void ui.run({ c: 'skill', slot: i }), potion, rotate: n => cam.rotate(n), talk: () => { const n = nearNpc(); if (n) openNpc(n.def.id); } });
   const status = new StatusWindow(ui), bag = new BagPanel(ui), botP = new BotPanel(ui), shop = new ShopPanel(ui), cls = new ClassModal(ui), refineW = new RefineModal(ui), fusionW = new FusionModal(ui), storageW = new StorageModal(ui), marketW = new MarketplaceModal(ui, net ? new NetworkMarketplace(net) : new LocalMarketplace(s.me.ch, () => s.me.d.feeCut, () => s.save()));
   const npcWin: Record<string, Panel> = { shop, smith: refineW, class: cls, storage: storageW, fusion: fusionW, market: marketW };
-  let perf = localStorage.getItem('skp-online-perf') === '1'; const setPerf = (v: boolean) => { perf = v; localStorage.setItem('skp-online-perf', v ? '1' : '0'); hud.perf.hidden = !v; };
-  const settings = new SettingsPanel(ui, { perf: () => perf, setPerf, relabel: () => build(), goOffline, reset: () => { s.save = () => {}; clearSave(); clearMarket(); location.reload(); } });
+  let perf = local.getItem('skp-online-perf') === '1'; const setPerf = (v: boolean) => { perf = v; local.setItem('skp-online-perf', v ? '1' : '0'); hud.perf.hidden = !v; };
+  const settings = new SettingsPanel(ui, { perf: () => perf, setPerf, relabel: () => build(), goOffline, reset: () => { s.save = saveNow = () => {}; clearSave(); clearMarket(); location.reload(); } });
   const menu = [{ icon: '📊', key: 'C', label: 'status', panel: status as Panel, badge: () => s.me.ch.pts }, { icon: '🎒', key: 'I', label: 'bag', panel: bag as Panel }, { icon: '🎓', key: 'K', label: 'class', panel: cls as Panel, badge: () => s.me.ch.cls === 'novice' && s.me.ch.jobLv >= JOB_REQ ? 1 : 0 }, { icon: '🤖', key: 'B', label: 'bot', panel: botP as Panel }, { icon: '⚙️', key: 'O', label: 'settings', panel: settings as Panel }];
   const partyW = net && new PartyPanel(ui, net), guildW = net && new GuildModal(ui, net); if (partyW && guildW) menu.splice(3, 0, { icon: '👥', key: 'V', label: 'players', panel: partyW }, { icon: '🛡️', key: 'G', label: 'guild', panel: guildW });
   let chat: ChatBox | null = null, partyHud: PartyHud | null = null;
-  const build = () => {
-    hud.build(ui, menu); setPerf(perf); const root = $('hud'), banner = new ConnectionBanner(root);
+  let warn!: ConnectionBanner; const build = () => {
+    hud.build(ui, menu); setPerf(perf); const root = $('hud'), banner = new ConnectionBanner(root); warn = banner;
     if (net) { const c = new ChatBox(root, (to, m) => net.chat(to, m)); if (chat) c.copyFrom(chat); chat = c; partyHud = new PartyHud(root); partyHud.draw(net); banner.bind(net, goOffline); }
-    else if (onlineConfigured) banner.offline(async () => { try { sessionStorage.removeItem(OFFLINE); const r = await fetch(new URL('/healthz', import.meta.env.VITE_API_URL), { signal: AbortSignal.timeout(6000) }); if (!r.ok) return false; s.save(); location.reload(); return true; } catch { return false; } });
+    else if (onlineConfigured) banner.offline(async () => { try { session.removeItem(OFFLINE); const r = await fetch(new URL('/healthz', import.meta.env.VITE_API_URL), { signal: AbortSignal.timeout(6000) }); if (!r.ok) return false; s.save(); location.reload(); return true; } catch { return false; } });
+    else banner.solo();
+    if (s instanceof LocalSession) { let told = false; s.onSaveFail = () => { if (told) return; told = true; if (ownsTab()) warn.noSave(); else warn.otherTab(); }; if (!ownsTab()) s.onSaveFail(); }
   }; build();
+  if (!net) addEventListener('storage', e => { if (e.key === TAB_KEY && !ownsTab()) { bot.stop(); s.save(); } });
   if (net) { net.onChat = l => chat!.add(l); net.onSocial = () => { partyHud!.draw(net); partyW!.live(); guildW!.live(); }; net.onInvite = i => inviteCard($('hud'), net, i, ui); }
   const input = new Input($('view'), hud.joy, hud.joy.firstElementChild as HTMLElement), map = new MiniMap(hud.map, campus.index.world);
   input.onZoom = k => cam.zoom(k);

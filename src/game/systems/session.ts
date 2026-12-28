@@ -15,7 +15,8 @@ export interface Session {
 }
 export class LocalSession implements Session {
   readonly online = false; sim: GameSim; me: PlayerEnt; private saveIn = 5;
-  constructor(grid: Grid, ch: Character) { this.sim = new GameSim(grid); this.me = this.sim.addPlayer(ch); }
+  constructor(grid: Grid, ch: Character) { this.sim = new GameSim(grid); this.sim.allowTestJob = import.meta.env.DEV;   // ปุ่มทดสอบเปลี่ยนสายมีเฉพาะตอนพัฒนา
+    this.me = this.sim.addPlayer(ch); }
   get testJob() { return this.sim.allowTestJob; }
   get grid() { return this.sim.grid; }
   get now() { return this.sim.now; }
@@ -26,5 +27,7 @@ export class LocalSession implements Session {
   input(mx: number, mz: number) { this.sim.input(this.me.id, mx, mz); }
   async cmd(c: Cmd) { const r = this.sim.command(this.me.id, c); if (c.c !== 'target' && c.c !== 'skill' && r.ok) this.saveIn = Math.min(this.saveIn, 0.3); return r; }
   update(dt: number) { this.sim.tick(dt); this.saveIn -= dt; if (this.saveIn <= 0) this.save(); const e = this.sim.events; this.sim.events = []; return e; }
-  save() { this.saveIn = 5; writeSave(this.me.ch); }
+  /** ถูกเรียกเมื่อบันทึกลงเครื่องไม่สำเร็จ (พื้นที่เต็ม, โหมดส่วนตัว, เปิดซ้อนอีกแท็บ) */
+  onSaveFail: () => void = () => {};
+  save() { this.saveIn = 5; if (!writeSave(this.me.ch)) this.onSaveFail(); }
 }

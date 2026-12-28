@@ -1,10 +1,11 @@
+import { local } from '../core/store.ts';
 import type { L10n } from '../types.ts';
 const D: Record<string, [string, string]> = {
   status: ['สเตตัส', 'Status'], bag: ['กระเป๋า', 'Bag'], bot: ['ตั้งค่าบอท', 'Bot Settings'], settings: ['ตั้งค่า', 'Settings'], lv: ['เลเวล', 'Lv.'], points: ['แต้มคงเหลือ', 'Points left'], auto: ['จัดให้อัตโนมัติ', 'Auto'], confirm: ['ยืนยัน', 'Confirm'], reset: ['ล้าง', 'Reset'],
   str: ['STR พลังโจมตีกายภาพ', 'STR physical attack'], agi: ['AGI ความเร็วและหลบหลีก', 'AGI speed & evasion'], vit: ['VIT เลือดและป้องกัน', 'VIT health & defense'], dex: ['DEX ความแม่นและความเร็วตี', 'DEX precision'], int: ['INT เวทและ SP', 'INT magic & SP'], luk: ['LUK คริติคอล', 'LUK critical'],
   atk: ['พลังโจมตี', 'ATK'], matk: ['พลังเวท', 'MATK'], def: ['ป้องกัน', 'DEF'], crit: ['คริติคอล', 'Crit'], flee: ['หลบหลีก', 'Evasion'], aspd: ['ความเร็วตี/วิ', 'Attacks/s'], hp: ['HP', 'HP'], sp: ['SP', 'SP'], speed: ['ความเร็วเดิน', 'Move speed'],
   weapon: ['อาวุธ', 'Weapon'], armor: ['ชุด', 'Armor'], hat: ['หมวก', 'Hat'], shoes: ['รองเท้า', 'Shoes'], acc: ['เครื่องราง', 'Charm'], equipped: ['สวมใส่อยู่', 'Equipped'], use: ['ใช้', 'Use'], equip: ['สวมใส่', 'Equip'], unequip: ['ถอด', 'Remove'], sell: ['ขาย', 'Sell'], sellAll: ['ขายทั้งกอง', 'Sell stack'], buy: ['ซื้อ', 'Buy'], empty: ['ว่าง ลองออกไปล่ามอนสเตอร์ในสนามดู', 'Empty. Try hunting on the field.'], need_lv: ['ใส่ได้ที่เลเวล', 'Requires Lv.'],
-  bot_on: ['บอทกำลังฟาร์ม', 'Bot farming'], bot_off: ['ฟาร์มอัตโนมัติ', 'Auto-Farm'], bot_stop: ['หยุดบอทแล้ว', 'Bot stopped'], bot_safe: ['เปิดบอทนอกลานปลอดภัย เช่น ในสนามหญ้า', 'Start the bot outside the safe zone'], radius: ['รัศมีเดินฟาร์ม', 'Farm radius'], hp_at: ['กดยา HP เมื่อต่ำกว่า', 'Use HP item below'], sp_at: ['ดื่มเพิ่ม SP เมื่อต่ำกว่า', 'Use SP item below'], order: ['ลำดับการใช้สกิล', 'Skill priority'], up: ['เลื่อนขึ้น', 'Move up'], bot_tip: ['เดินเองหรือคลิกพื้นเมื่อไร บอทหยุดทันที', 'Moving or clicking the ground stops the bot at once'],
+  bot_on: ['■ หยุดบอท', '■ Stop bot'], bot_off: ['ฟาร์มอัตโนมัติ', 'Auto-Farm'], bot_stop: ['หยุดบอทแล้ว', 'Bot stopped'], bot_safe: ['เปิดบอทนอกลานปลอดภัย เช่น ในสนามหญ้า', 'Start the bot outside the safe zone'], radius: ['รัศมีเดินฟาร์ม', 'Farm radius'], hp_at: ['กดยา HP เมื่อต่ำกว่า', 'Use HP item below'], sp_at: ['ดื่มเพิ่ม SP เมื่อต่ำกว่า', 'Use SP item below'], order: ['ลำดับการใช้สกิล', 'Skill priority'], up: ['เลื่อนขึ้น', 'Move up'], bot_tip: ['เดินเองหรือคลิกพื้นเมื่อไร บอทหยุดทันที', 'Moving or clicking the ground stops the bot at once'],
   talk: ['คุยกับ', 'Talk to'], lang: ['ภาษา', 'Language'], perf: ['แสดง FPS และประสิทธิภาพ', 'Show FPS overlay'], newgame: ['เริ่มตัวละครใหม่', 'New character'], newgame_q: ['ลบตัวละครนี้และเริ่มใหม่? ข้อมูลในเครื่องนี้จะหายถาวร', 'Delete this character and start over? This cannot be undone.'], guest: ['โหมดผู้เยี่ยมชม: เซฟอัตโนมัติในเบราว์เซอร์นี้', 'Guest mode: saved automatically in this browser'],
   controls: ['ปุ่มควบคุม', 'Controls'], ctl: ['WASD/ลูกศร หรือคลิกพื้น = เดิน · คลิกมอน = โจมตี · 1-3 = สกิล · 4 = ดื่มนม · F = บอท · Q/E = หมุนกล้อง · ล้อเมาส์ = ซูม · C I K B O = หน้าต่าง', 'WASD/arrows or click ground: move · click monster: attack · 1-3: skills · 4: heal item · F: bot · Q/E: rotate · wheel: zoom · C I K B O: windows'],
   rot: ['หมุนกล้อง', 'Rotate camera'], dead: ['หมดแรงแล้ว…', 'You collapsed…'], respawn: ['กลับลานหน้าเสาธง', 'Return to plaza'], levelup: ['เลเวลอัป!', 'Level up!'], miss: ['พลาด', 'Miss'], dodge: ['หลบ', 'Dodge'], cost: ['ราคา', 'Cost'], recommended: ['เหมาะกับเลเวล', 'For Lv.'], boot: ['พร้อมเข้าเรียนแล้ว ตั้งชื่อตัวละครได้เลย', 'Ready! Name your character'], boot_fail: ['โหลดไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองรีเฟรชหน้า', 'Loading failed. Check your connection and refresh.'], save_fail: ['บันทึกข้อมูลไม่ได้: พื้นที่เบราว์เซอร์เต็มหรือถูกปิด', 'Could not save: browser storage is full or disabled'],
@@ -100,6 +101,26 @@ const D: Record<string, [string, string]> = {
   e_chat_slow: ["ช้าลงหน่อย","Slow down"],
   e_chat_muted: ["ส่งถี่เกินไป แชทถูกพัก 30 วินาที","Too many messages. Chat is paused for 30 seconds"],
   e_key_reused: ["คำสั่งซ้ำ ลองใหม่","Duplicate request. Try again"],
+  bf_webgl: ["เปิดภาพ 3D ไม่ได้ เปิด \"การเร่งฮาร์ดแวร์\" ในเบราว์เซอร์ อัปเดตไดรเวอร์การ์ดจอ หรือลองเบราว์เซอร์อื่น","3D graphics could not start. Turn on hardware acceleration, update the graphics driver, or try another browser"],
+  bf_lost: ["การ์ดจอหยุดทำงานชั่วคราว ตัวละครบันทึกแล้ว กดลองใหม่เพื่อเล่นต่อ","The graphics card stopped. Your character is saved. Press Retry to continue"],
+  bf_net: ["โหลดโรงเรียนไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่","Could not load the school. Check your internet and retry"],
+  bf_missing: ["ไฟล์เกมบางไฟล์หายไป อาจกำลังอัปเดตเวอร์ชัน รอสักครู่แล้วลองใหม่","A game file is missing. An update may be in progress. Wait a moment and retry"],
+  bf_data: ["ไฟล์แผนที่เสียหรือโหลดมาไม่ครบ กดลองใหม่","A map file is damaged or incomplete. Please retry"],
+  bf_old: ["เบราว์เซอร์รุ่นนี้เก่าเกินไป กรุณาอัปเดต Chrome, Edge, Firefox หรือ Safari","This browser is too old. Please update it"],
+  bf_crash: ["เกมขัดข้อง กดลองใหม่ ถ้ายังไม่ได้ ให้ส่งข้อความด้านล่างให้ผู้ดูแล","Something went wrong. Retry, or send the text below to the developer"],
+  bs_map: ["กำลังโหลดโรงเรียน…","Loading the school…"],
+  bs_near: ["กำลังโหลดอาคารรอบตัว…","Loading nearby buildings…"],
+  bs_slow: ["เน็ตช้า กำลังลองใหม่","Slow connection. Retrying"],
+  cn_solo: ["โหมดเล่นคนเดียว บันทึกในเครื่องนี้ (เซิร์ฟเวอร์ออนไลน์ยังไม่เปิด)","Single-player. Saved on this device (the online server is not open yet)"],
+  cn_ok: ["รับทราบ","OK"],
+  cn_tab: ["เกมนี้เปิดอยู่ในอีกแท็บ แท็บนี้หยุดบันทึกแล้ว","The game is open in another tab. This tab no longer saves"],
+  cn_nosave: ["เบราว์เซอร์ไม่ให้บันทึกข้อมูล ปิดหน้านี้แล้วตัวละครจะหาย","This browser blocks saving. Your character will be lost when you close the page"],
+  e_other_tab: ["เกมเปิดอยู่ในอีกแท็บ","The game is open in another tab"],
+  bot_how: ["F หรือคลิกพื้น","F or click ground"],
+  bot_tap: ["แตะที่นี่หรือพื้น","Tap here or ground"],
+  mk_closed: ["ตลาดกลางปิดปรับปรุงชั่วคราว ของและเงินที่ค้างอยู่ปลอดภัย","The market is closed for maintenance. Your items and coins are safe"],
+  mk_readonly: ["ตลาดกลางเปิดให้ดูอย่างเดียวชั่วคราว ยังซื้อขายไม่ได้","The market is read-only for now. Trading is paused"],
+  worn_sell: ["ของที่สวมอยู่ 🔒 ต้องถอดก่อนลงขาย","Worn items 🔒 must be taken off before you can list them"],
   coin_rate: ['อัตราเงิน', 'Coin rate'],
   class: ["สายอาชีพ","Class"],
   refine: ["ตีบวก","Refine"],
@@ -223,7 +244,7 @@ const D: Record<string, [string, string]> = {
   e_nothing: ["ยังไม่มีเงินให้รับ","Nothing to collect"],
   e_net: ["เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง","Connection problem, try again"],
 };
-export const lang = { cur: (localStorage.getItem('skp-online-lang') === 'en' ? 'en' : 'th') as 'th' | 'en' };
+export const lang = { cur: (local.getItem('skp-online-lang') === 'en' ? 'en' : 'th') as 'th' | 'en' };
 export const addText = (d: Record<string, [string, string]>) => Object.assign(D, d);
 export const t = (k: string) => D[k]?.[lang.cur === 'th' ? 0 : 1] ?? k;
 export const L = (n: L10n) => n[lang.cur];

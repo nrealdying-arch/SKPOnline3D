@@ -1,7 +1,7 @@
 // Rules shared by check-secrets.mjs (repo files) and check-pages.mjs (built site).
 export const forbiddenFile = (path) =>
   (/(^|\/)\.env($|\.)/.test(path) && !/\.example$/.test(path)) ||
-  /\.(pem|key|p12|pfx|sqlite|sqlite-journal|db)$/i.test(path);
+  /\.(pem|key|p12|pfx|sqlite|sqlite-(journal|wal|shm)|db)$/i.test(path);
 
 const contentRules = [
   ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
