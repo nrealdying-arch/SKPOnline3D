@@ -21,8 +21,9 @@ export class AutoBot {
     if (!t) return { walk: Math.hypot(me.x - this.ax, me.z - this.az) > 2 ? { x: this.ax, z: this.az, range: 1 } : null, cmds };
     const d = Math.hypot(t.x - me.x, t.z - me.z);
     for (const slot of cfg.order) { const id = me.ch.bar[slot], k = id ? SKILLS[id] : undefined; if (!id || !k || !cfg.useSkill[slot] || me.ch.sp < k.sp || s.now < (me.cds[id] ?? 0)) continue;
-      if (k.kind === 'heal' ? hp < Math.max(60, cfg.hpPct) : d <= (k.target === 'aoe' ? k.radius! : k.range!)) { cmds.push({ c: 'skill', slot }); break; } }
-    return { walk: { x: t.x, z: t.z, range: me.d.range * 0.85 }, cmds };
+      const go = k.kind === 'heal' ? hp < Math.max(60, cfg.hpPct) : k.kind === 'buff' ? d < 14 && (me.buffs[id] ?? 0) < s.now + 1 : k.kind === 'debuff' ? d <= k.range! && !((t.weak?.until ?? 0) > s.now) : d <= (k.target === 'aoe' ? k.radius! : k.range!);
+      if (go) { cmds.push({ c: 'skill', slot }); break; } }
+    return { walk: { x: t.x, z: t.z, range: s.grid.clearLine(me.x, me.z, t.x, t.z) ? me.d.range * 0.85 : 1.2 }, cmds };
   }
   private pick(s: Session, r: number): MobView | undefined {
     let best: MobView | undefined, bd = Infinity; for (const m of s.mobs()) { if (m.dead || (this.skip.get(m.id) ?? 0) > s.now || Math.hypot(m.x - this.ax, m.z - this.az) > r) continue; const d = Math.hypot(m.x - s.me.x, m.z - s.me.z); if (d < bd) { bd = d; best = m; } } return best;

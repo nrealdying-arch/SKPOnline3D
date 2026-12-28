@@ -28,6 +28,8 @@ coverage/
 *.pfx
 *.sqlite
 *.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
 *.db
 
 # Server runtime data & logs

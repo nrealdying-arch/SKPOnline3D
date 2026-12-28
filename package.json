@@ -13,8 +13,7 @@
     "test": "vitest run",
     "test:server": "npm --prefix server test",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "check:pages": "node scripts/check-pages.mjs dist",
-    "import:game": "node scripts/import-game.mjs"
+    "check:pages": "node scripts/check-pages.mjs dist"
   },
   "dependencies": {
     "three": "^0.160.0"

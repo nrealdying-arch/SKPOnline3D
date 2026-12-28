@@ -3,14 +3,22 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "engines": { "node": "^22.12.0 || >=24.0.0" },
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0"
+  },
   "scripts": {
+    "start": "tsx --env-file-if-exists=.env src/index.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test \"tests/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "tsx": "^4.0.0",
+    "@types/ws": "^8.18.2",
     "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "ws": "^8.23.4",
+    "tsx": "^4.0.0"
   }
 }

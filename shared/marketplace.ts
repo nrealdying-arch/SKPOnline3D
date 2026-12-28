@@ -7,15 +7,21 @@ export interface Listing {
   sellerId: string;
   itemInstanceId: string;
   price: number;
-  status: "ACTIVE" | "SOLD" | "CANCELLED";
+  /** CLAIMED: sold, and the seller has collected the coins. */
+  status: "ACTIVE" | "SOLD" | "CANCELLED" | "CLAIMED";
   buyerId?: string;
+  /** Marketplace fee taken from the price when the listing was sold. */
+  fee?: number;
+  /** Set by the price guard. The listing cannot be bought before holdUntil (ms). */
+  flag?: string;
+  holdUntil?: number;
 }
 
 export interface PurchaseReceipt {
   idempotencyKey: string;
   listingId: string;
   buyerId: string;
-  status: "COMMITTED" | "CONFLICT" | "INSUFFICIENT_FUNDS";
+  status: "COMMITTED" | "CONFLICT" | "INSUFFICIENT_FUNDS" | "BAG_FULL" | "HELD";
   replayed: boolean;
   paidAmount: number;
 }
