@@ -3,6 +3,9 @@ import { defineConfig } from 'vitest/config';
 
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
+// Written into index.html so the post-deploy check knows which build is live.
+process.env.VITE_BUILD ??= process.env.GITHUB_SHA ?? 'dev';
+
 export default defineConfig({
   root: fromRoot('src/game'),
   // GitHub Pages serves the site under /SKPOnline3D/; the workflow sets this.

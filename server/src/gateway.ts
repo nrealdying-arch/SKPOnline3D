@@ -1,5 +1,6 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { QUICK } from '../../shared/protocol/chat.ts';
 import { MAX_MSG_BYTES, PROTOCOL_V, SNAP_MS, type ChannelInfo, type ClientMsg, type PartyState } from '../../shared/protocol/messages.ts';
 import { parseClient } from '../../shared/protocol/validate.ts';
 import type { Result } from '../../src/game/types.ts';
@@ -23,9 +24,10 @@ export class Gateway {
       const s = c.sim; s.allowTestJob = cfg.testJob; s.share.exp = cfg.expShare; s.share.loot = cfg.loot; c.guildOf = id => this.guilds.nameOf(id);
       s.partyOf = p => { const q = this.parties.get(p.id); return q ? q.members.map(id => s.players.get(id)).filter(a => !!a && Math.hypot(a.x - p.x, a.z - p.z) < SHARE_RANGE) as typeof p[] : [p]; }; s.allies = s.partyOf;
       s.coinScale = p => { const a = this.live.get(p.id)?.acc; if (!a) return 1; this.acc.roll(a); return a.dayCoin >= cfg.dailyCoin ? 0.2 : 1; };
-      s.onGain = (p, exp, coin) => { const a = this.live.get(p.id)?.acc; if (!a) return; const was = a.dayCoin; a.dayCoin += coin; if (was < cfg.dailyCoin && a.dayCoin >= cfg.dailyCoin) this.live.get(p.id)!.send({ t: 'chat', l: line('system', 'sys_daily') }); this.guilds.addExp(p.id, exp, p.ch.lv); };
+      s.onGain = (p, exp, coin) => { const a = this.live.get(p.id)?.acc; if (!a) return; const was = a.dayCoin; a.dayCoin += coin; this.live.get(p.id)!.farmed += coin; if (was < cfg.dailyCoin && a.dayCoin >= cfg.dailyCoin) this.live.get(p.id)!.send({ t: 'chat', l: line('system', 'sys_daily') }); this.guilds.addExp(p.id, exp, p.ch.lv); };
     }
-    this.acc.onReplaced = id => { const l = this.live.get(id); if (l?.ws) this.kick(l.ws, 'other_session'); };
+    this.acc.onReplaced = (id, why) => { const l = this.live.get(id); if (l?.ws) this.kick(l.ws, why); };
+    this.market.onMode = mode => { for (const l of this.live.values()) l.send({ t: 'market', mode }); };
     this.market.onChanged = id => { const l = this.live.get(id); if (l) { l.dirty = true; l.flush(); } };
     this.market.onSold = l => this.live.get(l.sellerId)?.send({ t: 'chat', l: line('system', 'sys_sold') });
     this.parties.isOnline = this.guilds.isOnline = id => this.live.has(id); this.guilds.paid = id => this.market.onChanged(id);
@@ -35,7 +37,7 @@ export class Gateway {
     this.wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: MAX_MSG_BYTES, perMessageDeflate: false, verifyClient: (i: { origin: string }) => o.originOk(i.origin) });
     this.wss.on('connection', (ws, req) => this.open(ws, o.ipOf(req)));
     const every = (ms: number, f: () => void) => { this.timers.push(setInterval(() => { try { f(); } catch (e) { console.error('loop', e); } }, ms)); };
-    every(TICK, () => this.tick()); every(SNAP_MS, () => { for (const c of this.channels) c.snapshot(); }); every(500, () => this.social()); every(10_000, () => { this.acc.saveLive(); this.guilds.flush(); }); every(30_000, () => { this.acc.evict(); for (const [k, t] of this.banned) if (t < Date.now()) this.banned.delete(k); for (const w of this.wss.clients) { const q = w as WebSocket & { up?: boolean }; if (q.up === false) w.terminate(); else { q.up = false; w.ping(); } } });
+    every(TICK, () => this.tick()); every(SNAP_MS, () => { for (const c of this.channels) c.snapshot(); }); every(500, () => this.social()); every(10_000, () => { this.acc.saveLive(); this.guilds.flush(); }); every(600_000, () => { for (const l of this.live.values()) this.farm(l); }); every(30_000, () => { this.acc.evict(); for (const [k, t] of this.banned) if (t < Date.now()) this.banned.delete(k); for (const w of this.wss.clients) { const q = w as WebSocket & { up?: boolean }; if (q.up === false) w.terminate(); else { q.up = false; w.ping(); } } });
   }
   info(): ChannelInfo[] { return this.channels.map(c => ({ id: c.id, n: c.live.size, max: this.cfg.perChannel })); }
   private kick(ws: WebSocket, why: string) { try { ws.send(JSON.stringify({ t: 'kick', why })); } catch { /* ปิดไปแล้ว */ } ws.close(4001, why); }
@@ -66,13 +68,15 @@ export class Gateway {
     const res = (n: number, r: Result) => { l.dirty = true; l.flush(); l.send({ t: 'res', n, r }); };
     switch (m.t) {
       case 'mv': l.ch.move(l, m.s, m.m, now); if (l.budget.suspicious(now)) this.strike(l, 4, 'SPEED'); return;
-      case 'cmd': { const r = l.ch.sim.command(l.id, m.c); if (r.ok && m.c.c === 'respawn') l.tp++; if (m.c.c === 'target' || m.c.c === 'skill') return l.send({ t: 'res', n: m.n, r }); if (r.ok && (m.c.c === 'refine' || m.c.c === 'fuse')) { this.acc.save(l.acc); this.db.audit({ at: now, actor: l.id, action: m.c.c.toUpperCase(), itemUid: m.c.c === 'refine' ? m.c.uid : undefined, ip: l.ip, session: l.session.key.slice(0, 12), detail: String(r.outcome) }); } return res(m.n, r); }
+      case 'cmd': { const coin = l.acc.ch.coin, r = l.ch.sim.command(l.id, m.c), moved = l.acc.ch.coin - coin; if (r.ok && m.c.c === 'respawn') l.tp++; if (m.c.c === 'target' || m.c.c === 'skill') return l.send({ t: 'res', n: m.n, r }); if (m.c.c === 'quest') l.farmed -= moved;   // onGain นับไปแล้ว ลงเป็นรายการของตัวเองแทน
+        if (r.ok && (moved || m.c.c === 'refine' || m.c.c === 'fuse' || m.c.c === 'quest')) this.db.tx(() => { this.acc.save(l.acc); this.db.audit({ at: now, actor: l.id, action: (m.c.c === 'buy' || m.c.c === 'sell' ? 'NPC_' : '') + m.c.c.toUpperCase(), itemUid: 'uid' in m.c ? m.c.uid : undefined, price: moved, ip: l.ip, session: l.session.key.slice(0, 12), detail: m.c.c === 'refine' || m.c.c === 'fuse' ? String(r.outcome) + (r.sure ? ' pity' : '') + (m.c.c === 'fuse' ? ` ${m.c.recipe} ${m.c.uids.join(',')}` : '') : 'id' in m.c ? String(m.c.id) : undefined }); }); return res(m.n, r); }
       case 'ch': {
         const to = this.channels[m.to - 1]; if (!to || to === l.ch) return res(m.n, { ok: false, err: 'bad_input' }); if (to.live.size >= this.cfg.perChannel) return res(m.n, { ok: false, err: 'channel_full' }); if (l.p.dead) return res(m.n, { ok: false, err: 'dead' }); if (l.p.fightAt > l.ch.sim.now - 5) return res(m.n, { ok: false, err: 'in_fight' });
         l.ch.remove(l); to.add(l); l.tp++; this.acc.save(l.acc); l.send({ t: 'moved', channel: to.id, channels: this.info(), at: to.sim.now }); return res(m.n, { ok: true });   // ย้ายในจังหวะเดียว: ไม่มีช่วงที่อยู่สองห้องหรือไม่อยู่ห้องไหน
       }
-      case 'chat': {
-        const g = l.chat.check(m.to, m.m, now); if (!g.ok) return l.send({ t: 'chat', l: line('system', g.err) }); const out = { t: 'chat' as const, l: line(m.to, g.m, { id: l.id, name: l.acc.ch.name }) }, z = zoneAt(l.p.x, l.p.z).id;
+      case 'emote': { if (!l.chat.emote(now)) return l.send({ t: 'chat', l: line('system', 'chat_slow') }); const out = { t: 'emote' as const, id: l.id, e: m.e }; for (const q of l.ch.live.values()) if (q === l || q.seen.has(l.id)) q.send(out); return; }
+      case 'quick': case 'chat': {
+        const quick = m.t === 'quick' ? m.q : undefined, g = l.chat.check(m.to, m.t === 'quick' ? QUICK[m.q][0] : m.m, now); if (!g.ok) return l.send({ t: 'chat', l: line('system', g.err) }); const out = { t: 'chat' as const, l: line(m.to, g.m, { id: l.id, name: l.acc.ch.name }, quick) }, z = zoneAt(l.p.x, l.p.z).id;
         const to = m.to === 'global' ? [...this.live.values()] : m.to === 'zone' ? [...l.ch.live.values()].filter(q => zoneAt(q.p.x, q.p.z).id === z) : (m.to === 'party' ? this.parties.get(l.id)?.members ?? [] : this.guilds.members(l.id)).map(id => this.live.get(id)); if (!to.length) return l.send({ t: 'chat', l: line('system', m.to === 'party' ? 'no_party' : 'no_guild') }); for (const q of to) q?.send(out); return;
       }
       case 'party': return res(m.n, this.parties.act(l.id, m.act, n => this.byName(n))); case 'guild': return res(m.n, this.guilds.act(l.id, m.act, n => this.byName(n)));
@@ -85,7 +89,8 @@ export class Gateway {
     const t = performance.now(), dt = Math.min(0.25, (t - this.lastTick) / 1000); this.lastTick = t; for (const c of this.channels) c.tick(dt); this.tickMs = this.tickMs * 0.95 + (performance.now() - t) * 0.05;
     const now = Date.now(); for (const l of this.live.values()) if (!l.ws && now - l.goneAt > this.cfg.graceMs) this.leave(l);
   }
-  private leave(l: Live) { this.acc.save(l.acc); l.ch.remove(l); this.live.delete(l.id); l.acc.live = false; l.acc.used = Date.now(); this.parties.drop(l.id); this.guilds.changed(this.guilds.members(l.id)); }
+  private farm(l: Live) { if (l.farmed > 0) this.db.audit({ at: Date.now(), actor: l.id, action: 'FARM', price: Math.round(l.farmed), ip: l.ip, session: l.session.key.slice(0, 12) }); l.farmed = 0; }
+  private leave(l: Live) { this.farm(l); this.acc.save(l.acc); l.ch.remove(l); this.live.delete(l.id); l.acc.live = false; l.acc.used = Date.now(); this.parties.drop(l.id); this.guilds.changed(this.guilds.members(l.id)); }
   private social() { for (const l of this.live.values()) if (l.ws && this.parties.get(l.id)) l.send({ t: 'party', p: this.partyState(l.id) }); for (const id of this.guildDirty) this.live.get(id)?.send({ t: 'guild', g: this.guilds.state(id) }); this.guildDirty.clear(); }
   async close() { this.timers.forEach(clearInterval); for (const l of [...this.live.values()]) { if (l.ws) this.kick(l.ws, 'restart'); this.leave(l); } this.guilds.flush(); for (const w of this.wss.clients) w.terminate(); await new Promise<void>(r => this.wss.close(() => r())); }
 }

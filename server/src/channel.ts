@@ -10,7 +10,7 @@ import { ChatGate } from './social/chat.ts';
 export class Live {
   ws: WebSocket | null; acc: Account; session: Session; ip: string; ch!: Channel; p!: PlayerEnt; ack = 0; tp = 0; goneAt = 0; dirty = true;
   seen = new Map<string, string>(); meta = new Map<string, string>(); sent: Record<string, string> = {}; lastB = ''; lastC = ''; ev: GameEvent[] = [];
-  budget: MoveBudget; bucket: Bucket; strikes: Strikes; chat: ChatGate; flooded = 0;
+  budget: MoveBudget; bucket: Bucket; strikes: Strikes; chat: ChatGate; flooded = 0; /** เงินจากการล่าที่ยังไม่ลง audit */ farmed = 0;
   constructor(ws: WebSocket, acc: Account, session: Session, ip: string) { const now = Date.now(); this.ws = ws; this.acc = acc; this.session = session; this.ip = ip; this.budget = new MoveBudget(now); this.bucket = new Bucket(120, 60, now); this.strikes = new Strikes(now); this.chat = new ChatGate(now); }
   get id() { return this.acc.id; }
   send(m: ServerMsg) { const w = this.ws; if (!w || w.readyState !== 1) return; if (w.bufferedAmount > 1_000_000) return w.terminate(); w.send(JSON.stringify(m)); }
@@ -34,7 +34,7 @@ export class Channel {
   private route() {
     for (const e of this.sim.events) for (const l of this.live.values()) {
       const own = 'id' in e && e.id === l.id, by = 'by' in e && e.by === l.id; if (own || by) { l.ev.push(e); if (e.t !== 'dmg' && e.t !== 'swing' && e.t !== 'shot') l.dirty = true; continue; }
-      if (e.t === 'gain' || e.t === 'note' || e.t === 'heal') continue; if (('id' in e && l.seen.has(e.id)) && l.ev.length < 60) l.ev.push(e);
+      if (e.t === 'gain' || e.t === 'note' || e.t === 'heal' || e.t === 'quest') continue; if (('id' in e && l.seen.has(e.id)) && l.ev.length < 60) l.ev.push(e);
     } this.sim.events = [];
   }
   snapshot() {

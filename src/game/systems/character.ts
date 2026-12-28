@@ -1,4 +1,4 @@
-import { CLASSES, ITEMS, LOOKS, REFINE, SKILLS, WORLD } from '../data/index.ts';
+import { CLASSES, ITEMS, LOOKS, QUESTS, REFINE, SKILLS, WORLD } from '../data/index.ts';
 import { SLOTS, STAT_KEYS, type BotConfig, type CharLook, type Character, type Item, type Slot } from '../types.ts';
 import { fillBar } from './classSystem.ts';
 import { OPT_RANGE, makeItem, newUid, stackable } from './inventory.ts';
@@ -31,6 +31,8 @@ function repair(s: Raw, lost: string[]): Character {
     stats: Object.fromEntries(STAT_KEYS.map(k => [k, Math.floor(num(s.stats?.[k], d.stats[k], 1))])), bar: Array.isArray(s.bar) && s.bar.length === 3 ? s.bar.map((q: unknown) => typeof q === 'string' && Object.hasOwn(SKILLS, q) ? q : null) : [null, null, null],
     bot: { radius: num(b.radius, d.bot.radius, 1), hpPct: num(b.hpPct, d.bot.hpPct, 0), spPct: num(b.spPct, d.bot.spPct, 0), order: Array.isArray(b.order) && b.order.length === 3 ? b.order : d.bot.order, useSkill: Array.isArray(b.useSkill) && b.useSkill.length === 3 ? b.useSkill : d.bot.useSkill } } as unknown as Character;
   if (s.look && typeof s.look === 'object') c.look = Object.fromEntries(Object.keys(LOOKS).map(k => [k, Math.floor(num(s.look[k], 0, 0, LOOKS[k as keyof CharLook].length - 1))])) as unknown as CharLook; else delete c.look;
+  if (s.pity && typeof s.pity === 'object') c.pity = Object.fromEntries(Object.entries(s.pity).filter(([k, v]) => /^(r[1-5]-([1-9]|10)|t[1-4])$/.test(k) && Number.isInteger(v) && (v as number) > 0 && (v as number) < 1000)) as Record<string, number>; else delete c.pity;
+  if (s.quest && typeof s.quest.day === 'string' && Array.isArray(s.quest.list)) { const had = new Set<string>(); c.quest = { day: s.quest.day.slice(0, 10), rep: Math.floor(num(s.quest.rep, 0, 0, 9999)), list: s.quest.list.filter((e: Raw) => e && typeof e.id === 'string' && Object.hasOwn(QUESTS, e.id) && Array.isArray(e.n) && !had.has(e.id) && had.add(e.id)).map((e: Raw) => ({ id: e.id, n: QUESTS[e.id].steps.map((q, i) => Math.floor(num(e.n[i], 0, 0, q.n))), ...(e.got === true ? { got: true } : {}) })) }; } else delete c.quest;
   if (c.bar.every(q => !q)) fillBar(c); return c;
 }
 export function migrate(raw: unknown, lost: string[] = []): Character | null {

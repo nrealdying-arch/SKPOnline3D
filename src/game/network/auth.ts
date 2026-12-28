@@ -14,7 +14,7 @@ const newSecret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new U
 export class Refused extends Error { err: string; wait: number; constructor(err: string, wait = 0) { super(err); this.err = err; this.wait = wait; } }
 export class Auth {
   /** สิทธิ์เข้าเล่นของตัวละครที่เลือก ใช้กับ WebSocket และตลาด */
-  token = ''; email: string | null = null; slots = 4; rows: CharSummary[] = []; private user = ''; private char = '';
+  token = ''; email: string | null = null; verified = false; /** เซิร์ฟเวอร์ส่งอีเมลได้ */ mail = false; slots = 4; rows: CharSummary[] = []; private user = ''; private char = '';
   get signedIn() { return !!this.user; }
   private async call<T = object>(method: string, path: string, body?: unknown): Promise<T> {
     const r = await fetch(API_URL + path, { method, headers: this.user ? { authorization: 'Bearer ' + this.user } : {}, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(9000) }), j = await r.json() as T & { ok: boolean; err?: string; wait?: number };
@@ -34,7 +34,13 @@ export class Auth {
   async login(email: string, password: string, keep: boolean) { await this.enter(await this.call('POST', '/api/auth/login', { email, password, keep }), keep); }
   async link() { const r = await this.call<{ moved: number }>('POST', '/api/auth/link', { device: local.getItem(DEVICE) }).catch(e => { if (e instanceof Refused && e.err === 'no_guest') local.removeItem(DEVICE); throw e; }); local.removeItem(DEVICE); await this.refresh(); return r.moved; }
   async logout() { try { await this.call('POST', '/api/auth/logout'); } catch { /* ออกจากเครื่องนี้ได้แม้เน็ตหลุด */ } this.forget(); }
-  async refresh() { const r = await this.call<{ email: string | null; slots: number; rows: CharSummary[] }>('GET', '/api/characters'); this.email = r.email; this.slots = r.slots; this.rows = r.rows; }
+  /** ออกทุกเครื่องรวมเครื่องนี้: ต้องสำเร็จบนเซิร์ฟเวอร์จริงจึงถือว่าออกแล้ว */
+  async logoutAll() { await this.call('POST', '/api/auth/logout-all'); this.forget(); }
+  async forgot(email: string) { await this.call('POST', '/api/auth/forgot', { email }); }
+  async reset(token: string, password: string) { const r = await this.call<{ email: string }>('POST', '/api/auth/reset', { token, password }); this.forget(); return r.email; }
+  async verify(token: string) { return (await this.call<{ email: string }>('POST', '/api/auth/verify', { token })).email; }
+  async sendVerify() { await this.call('POST', '/api/auth/verify/send'); }
+  async refresh() { const r = await this.call<{ email: string | null; verified: boolean; mail: boolean; slots: number; rows: CharSummary[] }>('GET', '/api/characters'); this.email = r.email; this.verified = r.verified; this.mail = r.mail; this.slots = r.slots; this.rows = r.rows; }
   async create(name: string, cls: string, look: CharLook) { const r = await this.call<{ id: string }>('POST', '/api/characters', { name, cls, look }); await this.refresh(); return r.id; }
   async remove(id: string, name: string) { await this.call('POST', `/api/characters/${id}/delete`, { name }); await this.refresh(); }
   async play(id: string) { this.char = id; this.token = (await this.call<{ token: string }>('POST', `/api/characters/${id}/play`)).token; }

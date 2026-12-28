@@ -22,6 +22,10 @@ for (const file of files) {
   for (const rule of findSecrets(readFileSync(join(dist, file), 'latin1'))) problems.push(`${file}: ${rule}`);
 }
 
+for (const icon of existsSync(join(dist, 'manifest.webmanifest')) ? JSON.parse(readFileSync(join(dist, 'manifest.webmanifest'), 'utf8')).icons : [{ src: 'manifest.webmanifest' }]) {
+  if (!files.includes(icon.src)) problems.push(`${icon.src}: missing`);
+}
+
 const base = process.env.VITE_BASE_PATH;
 if (base && !readFileSync(join(dist, 'index.html'), 'utf8').includes(`src="${base}assets/`)) {
   problems.push(`index.html does not load its scripts from ${base}`);

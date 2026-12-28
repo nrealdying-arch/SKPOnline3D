@@ -37,7 +37,12 @@ export interface Character {
   v: number; id: string; name: string; cls: string; lv: number; exp: number; jobLv: number; jobExp: number;
   pts: number; stats: Record<StatKey, number>; hp: number; sp: number; coin: number;
   inv: Item[]; storage: Item[]; equip: Partial<Record<Slot, Item>>; bar: (string | null)[]; x: number; z: number; bot: BotConfig;
+  /** จำนวนครั้งที่พลาดติดกัน: r{tier}-{ระดับที่จะขึ้น} = ตีบวก, t{tier} = หลอมเลื่อน Tier */
+  pity?: Record<string, number>; quest?: QuestState;
 }
+/** n = ความคืบหน้าต่อขั้น, got = รับรางวัลแล้ว */
+export interface QuestEntry { id: string; n: number[]; got?: boolean }
+export interface QuestState { day: string; list: QuestEntry[]; /** รอบสายตรวจที่รับรางวัลแล้ววันนี้ */ rep: number }
 export interface Derived {
   maxHp: number; maxSp: number; atk: number; matk: number; def: number; crit: number; critDmg: number; flee: number; aspd: number; speed: number; range: number; basic: 'atk' | 'matk'; dropRate: number; coinRate: number; refine: number; feeCut: number; spRegen: number;
   /** ลดดาเมจที่รับ, เพิ่มแรงฮีล, ฮีลคนเจ็บหนัก, กันสถานะ, แรงขึ้นเมื่อตีเป้าเดิม */
@@ -50,8 +55,9 @@ export type GameEvent =
   | { t: 'swing'; id: string }
   | { t: 'shot'; id: string; to: string; drone?: boolean }
   | { t: 'kill'; id: string; mob: string; by: string }
-  | { t: 'gain'; id: string; exp: number; coin: number; items: Item[] }
+  | { t: 'gain'; id: string; exp: number; coin: number; items: Item[]; /** ชนิดมอนที่ดรอป */ from?: string }
   | { t: 'level'; id: string; lv: number }
+  | { t: 'quest'; id: string; q: string; done: boolean }
   | { t: 'dead'; id: string }
   | { t: 'note'; id: string; key: string };
 export type Result = { ok: true; [k: string]: unknown } | { ok: false; err: string };
@@ -72,5 +78,6 @@ export type Cmd =
   | { c: 'withdraw'; uid: string; qty: number }
   | { c: 'refine'; uid: string; protect: boolean }
   | { c: 'fuse'; recipe: string; uids: string[]; slot?: Slot | null; keep?: number | null }
+  | { c: 'quest'; id: string }
   | { c: 'respawn' }
   | { c: 'bot'; cfg: BotConfig };

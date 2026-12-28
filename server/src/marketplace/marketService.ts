@@ -15,9 +15,11 @@ const room = (c: Character, it: Item) => { const s = stackable(it.id) ? c.inv.fi
 export class MarketService {
   readonly ledger: MarketplaceLedger; mode: Config['marketMode']; private items = new Map<string, Listing>(); private db: Db; private acc: Accounts; private cfg: Config; private recent = new Map<string, number[]>();
   /** แจ้งห้องเกมให้ส่งกระเป๋า/เงินชุดใหม่ให้ผู้เล่น */
-  onChanged: (account: string) => void = () => {}; onSold: (l: Listing) => void = () => {};
+  onChanged: (account: string) => void = () => {}; onSold: (l: Listing) => void = () => {}; onMode: (mode: string) => void = () => {};
+  /** สวิตช์ของผู้ดูแล: จำไว้ในฐานข้อมูล รีสตาร์ตแล้วตลาดไม่เปิดเองกลางการซ่อม */
+  setMode(mode: Config['marketMode']) { this.db.setSetting('market_mode', mode); this.mode = mode; this.onMode(mode); }
   constructor(db: Db, acc: Accounts, cfg: Config) {
-    this.db = db; this.acc = acc; this.cfg = cfg; this.mode = cfg.marketMode; const ch = (id: string) => acc.get(id)!.ch, escrow = (uid: string) => [...this.items.values()].find(l => l.item.uid === uid && l.status === 'ACTIVE');
+    this.db = db; this.acc = acc; this.cfg = cfg; this.mode = (db.setting('market_mode') as Config['marketMode'] | undefined) ?? cfg.marketMode; const ch = (id: string) => acc.get(id)!.ch, escrow = (uid: string) => [...this.items.values()].find(l => l.item.uid === uid && l.status === 'ACTIVE');
     const accounts: LedgerAccounts = {
       getBalance: id => acc.get(id)?.ch.coin ?? 0, setBalance: (id, n) => { ch(id).coin = n; }, totalBalance: () => { acc.saveLive(); return db.totalCoin(); },
       hasItem: (id, uid) => escrow(uid)?.sellerId === id, canReceive: (id, uid) => { const l = escrow(uid); return !!l && !!acc.get(id) && room(ch(id), l.item); },
@@ -28,7 +30,7 @@ export class MarketService {
       commit: ({ listings, players, receipt, meta }) => db.tx(() => {
         const { a, idem } = meta as Meta; let net = 0;
         for (const id of players) acc.save(acc.get(id)!); if (receipt) db.saveReceipt(receipt);
-        for (const q of listings) { const l = { ...this.items.get(q.id)!, status: q.status, fee: q.fee, buyerId: q.buyerId } as Listing; db.saveListing(l); this.log(q.status === 'SOLD' ? 'BUY' : q.status === 'CANCELLED' ? 'CANCEL' : 'CLAIM', l, a); net += q.price - (q.fee ?? 0); }
+        for (const q of listings) { const l = { ...this.items.get(q.id)!, status: q.status, fee: q.fee, buyerId: q.buyerId } as Listing; db.saveListing(l); this.log(q.status === 'SOLD' ? 'BUY' : q.status === 'CANCELLED' ? 'CANCEL' : 'CLAIM', l, a, q.status === 'SOLD' ? `seller=${l.sellerId}` : undefined); net += q.price - (q.fee ?? 0); }
         if (idem) db.saveIdem(a.id, idem.key, idem.op, JSON.stringify(idem.result(net)));
       }) });
     for (const l of db.openListings()) { this.items.set(l.id, l); this.ledger.createListing(this.view(l)); } for (const r of db.recentReceipts(864e5)) this.ledger.loadReceipt(r);

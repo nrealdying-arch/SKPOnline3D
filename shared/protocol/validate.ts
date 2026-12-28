@@ -1,6 +1,6 @@
 // Every client message is rebuilt from checked fields. Unknown fields never reach the game.
 import type { BotConfig, Cmd, Slot, StatKey } from '../../src/game/types.ts';
-import { CHAT_MAX, NAME_MAX, NOTICE_MAX } from './chat.ts';
+import { CHAT_MAX, EMOTES, NAME_MAX, NOTICE_MAX, QUICK } from './chat.ts';
 import { MAX_MOVES, type ClientMsg, type GuildAct, type Move, type PartyAct } from './messages.ts';
 type O = Record<string, unknown>;
 const STATS = ['str', 'agi', 'vit', 'dex', 'int', 'luk'], SLOTS = ['weapon', 'armor', 'hat', 'shoes', 'acc'], SCOPES = ['zone', 'global', 'party', 'guild'];
@@ -28,6 +28,7 @@ export function parseCmd(v: unknown): Cmd | null {
     case 'bar': return int(v.slot, 0, 2) && (v.skill === null || id(v.skill)) ? { c: 'bar', slot: v.slot, skill: v.skill } : null;
     case 'refine': return id(v.uid) && bool(v.protect) ? { c: 'refine', uid: v.uid, protect: v.protect } : null;
     case 'fuse': return id(v.recipe) && Array.isArray(v.uids) && v.uids.length <= 9 && v.uids.every(id) && (v.slot == null || SLOTS.includes(v.slot as string)) && (v.keep == null || int(v.keep, 0, 2)) ? { c: 'fuse', recipe: v.recipe, uids: [...v.uids], slot: (v.slot ?? null) as Slot | null, keep: (v.keep ?? null) as number | null } : null;
+    case 'quest': return id(v.id) ? { c: 'quest', id: v.id } : null;
     case 'respawn': return { c: 'respawn' };
     case 'bot': { const cfg = bot(v.cfg); return cfg && { c: 'bot', cfg }; }
     default: return null;
@@ -57,6 +58,8 @@ export function parseClient(raw: string): ClientMsg | null {
     case 'cmd': { const c = parseCmd(v.c); return c && int(v.n, 0, N) ? { t: 'cmd', n: v.n, c } : null; }
     case 'ch': return int(v.n, 0, N) && int(v.to, 1, 99) ? { t: 'ch', n: v.n, to: v.to } : null;
     case 'chat': return SCOPES.includes(v.to as string) && str(v.m, CHAT_MAX) ? { t: 'chat', to: v.to as 'zone', m: v.m } : null;
+    case 'quick': return SCOPES.includes(v.to as string) && typeof v.q === 'string' && Object.hasOwn(QUICK, v.q) ? { t: 'quick', to: v.to as 'zone', q: v.q } : null;
+    case 'emote': return typeof v.e === 'string' && Object.hasOwn(EMOTES, v.e) ? { t: 'emote', e: v.e } : null;
     case 'party': { const act = party(v.act); return act && int(v.n, 0, N) ? { t: 'party', n: v.n, act } : null; }
     case 'guild': { const act = guild(v.act); return act && int(v.n, 0, N) ? { t: 'guild', n: v.n, act } : null; }
     case 'ping': return int(v.c, 0, N) ? { t: 'ping', c: v.c } : null;

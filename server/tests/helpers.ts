@@ -8,6 +8,7 @@ import { makeGear } from "../../src/game/systems/inventory.ts";
 import type { Character, Item, Result } from "../../src/game/types.ts";
 import { startServer } from "../src/app.ts";
 import { readConfig, type Config } from "../src/config.ts";
+import type { Mailer } from "../src/mailer.ts";
 
 export const LOOK = { top: 0, hair: 0, hat: 0, pin: 0 };
 export type App = Awaited<ReturnType<typeof startServer>>;
@@ -18,8 +19,8 @@ export function workspace() {
   const dir = mkdtempSync(join(tmpdir(), "skp-test-"));
   const dbPath = join(dir, "test.sqlite");
   return {
-    start: (over: Partial<Config> = {}) =>
-      startServer({ ...readConfig(), port: 0, dbPath, graceMs: 600, rateMax: 50, loginsPerMin: 10_000, ...over }),
+    start: (over: Partial<Config> = {}, mailer?: Mailer) =>
+      startServer({ ...readConfig(), port: 0, dbPath, graceMs: 600, rateMax: 50, loginsPerMin: 10_000, ...over }, mailer),
     clean: () => rmSync(dir, { recursive: true, force: true }),
   };
 }

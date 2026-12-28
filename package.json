@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:server": "npm --prefix server test",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "check:pages": "node scripts/check-pages.mjs dist"
+    "check:pages": "node scripts/check-pages.mjs dist",
+    "smoke:pages": "node scripts/smoke-pages.mjs https://nrealdying-arch.github.io/SKPOnline3D/"
   },
   "dependencies": {
     "three": "^0.160.0"

@@ -1,0 +1,29 @@
+{
+  "landmarks": {
+    "flag": { "at": [-9, 70], "r": 12, "icon": "🚩", "name": { "th": "ลานหน้าเสาธง", "en": "Flagpole Plaza" } },
+    "cpk": { "at": [-50, 75], "r": 7, "icon": "🏫", "name": { "th": "อาคารเฉลิมพระเกียรติ", "en": "Chaloem Phra Kiat Building" } },
+    "b21": { "at": [0, -186], "r": 9, "icon": "🏢", "name": { "th": "อาคาร 21", "en": "Building 21" } }
+  },
+  "quests": {
+    "lm_flag": { "kind": "landmark", "place": "flag", "lv": [1, 50], "icon": "🚩", "name": { "th": "เข้าแถวหน้าเสาธง", "en": "Morning Assembly" }, "steps": [{ "visit": "flag", "n": 1 }, { "kill": "*", "n": 10 }] },
+    "lm_cpk": { "kind": "landmark", "place": "cpk", "lv": [1, 21], "icon": "🏫", "name": { "th": "สำรวจอาคารเฉลิมพระเกียรติ", "en": "Survey the Chaloem Phra Kiat Building" }, "steps": [{ "visit": "cpk", "n": 1 }, { "kill": "zone:field", "n": 10 }] },
+    "lm_cpk2": { "kind": "landmark", "place": "cpk", "lv": [22, 50], "icon": "🏫", "name": { "th": "คืนความสงบให้อาคารเฉลิมพระเกียรติ", "en": "Quiet the Chaloem Phra Kiat Building" }, "steps": [{ "visit": "cpk", "n": 1 }, { "kill": "zone:b1", "n": 10 }] },
+    "lm_b21": { "kind": "landmark", "place": "b21", "lv": [10, 31], "icon": "🏢", "name": { "th": "ส่งข่าวถึงอาคาร 21", "en": "Message to Building 21" }, "steps": [{ "visit": "b21", "n": 1 }, { "kill": "zone:field", "n": 15 }] },
+    "lm_b212": { "kind": "landmark", "place": "b21", "lv": [32, 50], "icon": "🏢", "name": { "th": "เคลียร์ไซต์งานอาคาร 21", "en": "Clear the Building 21 Site" }, "steps": [{ "visit": "b21", "n": 1 }, { "kill": "zone:b21", "n": 12 }] },
+    "d_slime": { "kind": "daily", "lv": [1, 8], "icon": "🫧", "name": { "th": "เช็ดหมึกหก", "en": "Mop Up the Ink" }, "steps": [{ "kill": "ink_slime", "n": 15 }] },
+    "d_paper": { "kind": "daily", "lv": [2, 14], "icon": "📝", "name": { "th": "เก็บข้อสอบที่ปลิว", "en": "Catch the Exam Papers" }, "steps": [{ "kill": "exam_paper", "n": 12 }] },
+    "d_eraser": { "kind": "daily", "lv": [6, 18], "icon": "🧽", "name": { "th": "ปราบโกเลมยางลบ", "en": "Eraser Golem Duty" }, "steps": [{ "kill": "eraser_golem", "n": 12 }] },
+    "d_calc": { "kind": "daily", "lv": [11, 24], "icon": "🧮", "name": { "th": "แก้บั๊กเครื่องคิดเลข", "en": "Debug the Calculators" }, "steps": [{ "kill": "calc_bug", "n": 12 }] },
+    "d_meat": { "kind": "daily", "lv": [15, 28], "icon": "🍢", "name": { "th": "ลูกชิ้นหลุดจากไม้", "en": "Runaway Meatballs" }, "steps": [{ "kill": "meatball", "n": 12 }] },
+    "d_chili": { "kind": "daily", "lv": [19, 32], "icon": "🌶️", "name": { "th": "ดับความเผ็ดโรงอาหาร", "en": "Cool the Canteen" }, "steps": [{ "kill": "chili", "n": 12 }] },
+    "d_book": { "kind": "daily", "lv": [24, 37], "icon": "📖", "name": { "th": "ปิดตำราผีสิง", "en": "Close the Haunted Books" }, "steps": [{ "kill": "haunted_book", "n": 12 }] },
+    "d_flask": { "kind": "daily", "lv": [29, 42], "icon": "🧪", "name": { "th": "เก็บกวาดห้องแล็บ", "en": "Clean the Lab" }, "steps": [{ "kill": "lab_flask", "n": 12 }] },
+    "d_brick": { "kind": "daily", "lv": [34, 50], "icon": "🧱", "name": { "th": "ทุบโกเลมอิฐแดง", "en": "Break the Brick Golems" }, "steps": [{ "kill": "brick_golem", "n": 12 }] },
+    "d_robot": { "kind": "daily", "lv": [39, 50], "icon": "🤖", "name": { "th": "ปิดสวิตช์หุ่นไซต์งาน", "en": "Power Down the Robots" }, "steps": [{ "kill": "site_robot", "n": 12 }] },
+    "d_walk": { "kind": "daily", "lv": [1, 50], "icon": "👟", "name": { "th": "เดินเวรหน้าโรงเรียน", "en": "Front Gate Duty" }, "steps": [{ "visit": "flag", "n": 1 }, { "visit": "cpk", "n": 1 }] },
+    "d_any": { "kind": "daily", "lv": [1, 50], "icon": "⚔️", "name": { "th": "อาสาทำความสะอาด", "en": "Clean-up Volunteer" }, "steps": [{ "kill": "*", "n": 30 }] },
+    "d_refine": { "kind": "daily", "lv": [5, 50], "icon": "🔨", "name": { "th": "ฝึกงานกับลุงภารโรง", "en": "Janitor's Apprentice" }, "steps": [{ "do": "refine", "n": 2 }] },
+    "d_fuse": { "kind": "daily", "lv": [8, 50], "icon": "⚗️", "name": { "th": "ทดลองที่แล็บเคมี", "en": "Chemistry Practice" }, "steps": [{ "do": "fuse", "n": 1 }] },
+    "rp_patrol": { "kind": "repeat", "lv": [1, 50], "icon": "🔁", "name": { "th": "สายตรวจโรงเรียน", "en": "School Patrol" }, "steps": [{ "visit": "flag", "n": 1 }, { "visit": "cpk", "n": 1 }, { "kill": "*", "n": 20 }] }
+  }
+}

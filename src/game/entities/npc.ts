@@ -6,6 +6,7 @@ const LOOKS: Record<string, Look> = {
   storage: { top: '#6fc28a', top2: '#6fc28a', hat: '#2f6b46', hair: '#3a2419', bottom: '#2f4a3a', tool: 'none' },
   fusion: { top: '#ffffff', top2: '#f4f7fb', hat: '#ef7f5a', hair: '#54341f', bottom: '#4a5568', tool: 'none' },
   market: { top: '#4aa9d8', top2: '#ffd257', hat: '#1f5f86', hair: '#20242e', bottom: '#27406e', tool: 'basket' },
+  board: { top: '#ff86b6', top2: '#59b9f2', hat: 'none', hair: '#2b1a14', bottom: '#27406e', tool: 'tablet' },
   smith: { top: '#6f8fe8', top2: '#6f8fe8', hat: '#3f4f7a', hair: '#9a9a9a', bottom: '#3b4360', tool: 'broom' },
 };
 export class Npc {

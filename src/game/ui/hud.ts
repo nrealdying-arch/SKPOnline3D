@@ -13,11 +13,11 @@ export class Hud {
   build(ui: Ui, menu: MenuItem[]) {
     this.ui = ui; this.menu = menu; this.prev.clear(); this.slots = []; for (const p of Panel.all) p.hide();
     const e = this.el, g = (k: string) => { e[k + 'i'] = h('i'); e[k] = h('span'); return h('div', { class: `g ${k}` }, e[k + 'i'], e[k]); };
-    e.nm = h('span', { class: 'nm' }); e.lv = h('span', { class: 'lv' }); e.job = h('span'); e.coin = h('b'); e.zone = h('div', { class: 'z' }); e.bot = h('span'); e.botS = h('small');
+    e.nm = h('span', { class: 'nm' }); e.lv = h('span', { class: 'lv' }); e.job = h('span'); e.coin = h('b'); e.zone = h('div', { class: 'z' }); e.net = h('small', { id: 'net' }); e.bot = h('span'); e.botS = h('small');
     const slot = (key: string, f: () => void) => { const i = h('i'), n = h('b'), em = h('em'), ic = h('span'); const b = h('button', { class: 'slot', onclick: f }, h('kbd', { class: 'kb' }, key), ic, em, i, n); this.slots.push({ b, i, n }); return b; };
     this.root.replaceChildren(
       h('div', { id: 'info', class: 'box', onclick: () => menu[0].panel.toggle() }, h('div', { class: 'top' }, e.nm, e.lv), g('hp'), g('sp'), g('xp'), h('div', { class: 'sub' }, e.job, e.coin), e.buffs = h('div', { class: 'buffs' })),
-      h('div', { id: 'mapBox', class: 'box' }, this.map, e.zone),
+      h('div', { id: 'mapBox', class: 'box' }, this.map, e.zone, e.net),
       h('nav', { id: 'menu' }, ...menu.map((m, i) => { const d = e['dot' + i] = h('em', { class: 'dot', hidden: true, style: 'font-style:normal' }); return h('button', { onclick: () => m.panel.toggle(), title: `${t(m.label)} (${m.key})`, 'aria-label': t(m.label) }, m.icon, h('span', {}, t(m.label)), d); }), h('button', { onclick: () => this.hooks.rotate(1), title: `${t('rot')} (Q/E)`, 'aria-label': t('rot') }, '🎥', h('span', {}, t('rot')))),
       h('div', { id: 'bar', class: 'box' }, slot('1', () => this.hooks.skill(0)), slot('2', () => this.hooks.skill(1)), slot('3', () => this.hooks.skill(2)), slot('4', () => this.hooks.potion()), e.botB = h('button', { id: 'botBtn', onclick: () => this.hooks.bot() }, e.bot, e.botS), h('button', { id: 'botCfg', onclick: () => menu.find(m => m.label === 'bot')!.panel.toggle(), 'aria-label': t('bot'), title: t('bot') }, '⚙️')),
       this.joy, this.log, this.toasts, this.perf, this.talkBtn, this.dead);
@@ -27,6 +27,8 @@ export class Hud {
   private scale(n: HTMLElement, v: string) { if (this.prev.get(n) !== v) { this.prev.set(n, v); n.style.transform = v; } }
   toast(msg: string, kind = '') { const d = h('div', { class: kind }, msg); this.toasts.append(d); while (this.toasts.children.length > 3) this.toasts.firstChild!.remove(); setTimeout(() => d.remove(), 2600); }
   line(msg: string) { const d = h('div', {}, msg); this.log.append(d); while (this.log.children.length > 6) this.log.firstChild!.remove(); setTimeout(() => d.remove(), 5000); }
+  /** จุดสถานะใต้มินิแมพ: ออนไลน์พร้อม Ping หรือโหมด Static */
+  net(kind: 'on' | 'wait' | 'static', text: string) { const n = this.el.net; if (n.className !== kind) n.className = kind; this.set(n, text); }
   update(bot: boolean, zone: ZoneDef, talk: string | null) {
     const { me, now } = this.ui.s, c = me.ch, e = this.el, need = expNeed(c.lv), bar = (k: string, v: number, mx: number, txt: string) => { this.scale(e[k + 'i'], `scaleX(${Math.max(0, Math.min(1, v / mx)).toFixed(3)})`); this.set(e[k], txt); };
     this.set(e.nm, c.name); this.set(e.lv, `Lv. ${c.lv}`); bar('hp', c.hp, me.d.maxHp, `HP ${fmt(c.hp)} / ${fmt(me.d.maxHp)}`); bar('sp', c.sp, me.d.maxSp, `SP ${fmt(c.sp)} / ${fmt(me.d.maxSp)}`); bar('xp', c.exp, need, `EXP ${(c.exp / need * 100).toFixed(1)}%`);

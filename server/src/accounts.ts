@@ -12,7 +12,7 @@ export interface Session { account: string; user: string; key: string; exp: numb
 export class Accounts {
   private cache = new Map<string, Account>(); private sessions = new Map<string, Session>(); private byUser = new Map<string, string>(); private db: Db; private ttl: number;
   /** เข้าเล่นใหม่จากเจ้าของเดิม -> ตัดตัวเก่า */
-  onReplaced: (account: string) => void = () => {};
+  onReplaced: (account: string, why: string) => void = () => {};
   constructor(db: Db, ttl: number) { this.db = db; this.ttl = ttl; }
   get(id: string): Account | null {
     const a = this.cache.get(id); if (a) { a.used = Date.now(); return a; } const r = this.db.account(id); if (!r) return null;
@@ -33,7 +33,7 @@ export class Accounts {
   /** หนึ่งเจ้าของเล่นได้ทีละตัว: เข้าเล่นใหม่จะตัดหน้าจอเก่าและยกเลิก token เก่าเสมอ */
   play(user: string, id: string) { this.revoke(user); const token = randomBytes(32).toString('base64url'), key = hash(token); this.sessions.set(key, { account: id, user, key, exp: Date.now() + this.ttl }); this.byUser.set(user, key); return token; }
   /** ยกเลิกสิทธิ์เข้าเล่นของเจ้าของ (ระบุตัวละครได้) */
-  revoke(user: string, only?: string) { const old = this.byUser.get(user), s = old && this.sessions.get(old); if (s && (!only || s.account === only)) { this.drop(old!); this.onReplaced(s.account); } }
+  revoke(user: string, only?: string, why = 'other_session') { const old = this.byUser.get(user), s = old && this.sessions.get(old); if (s && (!only || s.account === only)) { this.drop(old!); this.onReplaced(s.account, why); } }
   forget(id: string) { this.cache.delete(id); }
   session(token: string): Session | null { const s = this.sessions.get(hash(token)); if (!s) return null; if (s.exp < Date.now()) { this.drop(s.key); return null; } return s; }
   touch(s: Session) { s.exp = Date.now() + this.ttl; }

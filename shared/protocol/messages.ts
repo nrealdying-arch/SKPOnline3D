@@ -1,5 +1,5 @@
 import type { BotConfig, CharLook, Character, Cmd, GameEvent, Result } from '../../src/game/types.ts';
-export const PROTOCOL_V = 3;
+export const PROTOCOL_V = 4;
 export const SNAP_MS = 100, MOVE_MS = 50, AOI = 46, MAX_REMOTE = 40, MAX_MSG_BYTES = 8192, MAX_MOVES = 60;
 export type ChatScope = 'zone' | 'global' | 'party' | 'guild';
 export type Rank = 'leader' | 'officer' | 'member';
@@ -13,6 +13,8 @@ export type ClientMsg =
   | { t: 'cmd'; n: number; c: Cmd }
   | { t: 'ch'; n: number; to: number }
   | { t: 'chat'; to: ChatScope; m: string }
+  | { t: 'quick'; to: ChatScope; q: string }
+  | { t: 'emote'; e: string }
   | { t: 'party'; n: number; act: PartyAct }
   | { t: 'guild'; n: number; act: GuildAct }
   | { t: 'ping'; c: number };
@@ -21,7 +23,7 @@ export interface PartyMember { id: string; name: string; cls: string; lv: number
 export interface PartyState { id: string; leader: string; members: PartyMember[]; share: { exp: boolean; loot: string } }
 export interface GuildMember { id: string; name: string; rank: Rank; lv: number; on: boolean }
 export interface GuildState { id: string; name: string; notice: string; lv: number; exp: number; need: number; cap: number; members: GuildMember[] }
-export interface ChatLine { scope: ChatScope | 'system' | 'loot'; from?: string; id?: string; m: string; at: number }
+export interface ChatLine { scope: ChatScope | 'system' | 'loot'; from?: string; id?: string; m: string; at: number; /** รหัสประโยคสำเร็จรูป ผู้รับเห็นเป็นภาษาของตัวเอง */ q?: string }
 export type PlayerRow = [id: string, x: number, z: number, dir: number, hp: number, flags: number];
 export type MobRow = [id: string, x: number, z: number, dir: number, hp: number, flags: number];
 export interface SelfRow { x: number; z: number; hp: number; sp: number; tp: number; tg: string | null; dead: boolean }
@@ -41,6 +43,8 @@ export type ServerMsg =
   | { t: 'party'; p: PartyState | null }
   | { t: 'guild'; g: GuildState | null }
   | { t: 'invite'; kind: 'party' | 'guild'; id: string; from: string; name: string }
+  | { t: 'emote'; id: string; e: string }
+  | { t: 'market'; mode: string }
   | { t: 'kick'; why: string }
   | { t: 'pong'; c: number; at: number };
 export type { BotConfig, Character, Cmd, GameEvent, Result };

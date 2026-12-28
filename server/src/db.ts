@@ -33,6 +33,15 @@ INSERT INTO users(id, created) SELECT 'u_' || id, created FROM accounts;
 UPDATE accounts SET owner = 'u_' || id;
 INSERT INTO logins(provider, subject, user) SELECT provider, subject, 'u_' || account FROM identities;
 CREATE INDEX accounts_owner ON accounts(owner);
+`, `
+ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN reason TEXT NOT NULL DEFAULT '';
+CREATE TABLE mail_tokens(hash TEXT PRIMARY KEY, user TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL, email TEXT NOT NULL, exp INTEGER NOT NULL) STRICT;
+CREATE INDEX mail_tokens_user ON mail_tokens(user, kind);
+CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+CREATE INDEX audit_actor ON audit(actor, n);
+CREATE INDEX audit_item ON audit(item_uid, n) WHERE item_uid IS NOT NULL;
 `];
 export interface AccountRow { id: string; name: string; ch: string; channel: number; day: string; day_coin: number }
 /** SQLite ในตัว Node: คำสั่งทำงานแบบ synchronous จึงรวมหลายตารางเป็น transaction เดียวได้ตรงไปตรงมา */
@@ -53,11 +62,22 @@ export class Db {
   createUser(id: string, email: string | null, pass: string | null, device: string | null) { this.tx(() => { this.q('INSERT INTO users(id,email,pass,created) VALUES(?,?,?,?)').run(id, email, pass, Date.now()); if (device) this.q("INSERT INTO logins VALUES('device',?,?)").run(device, id); }); }
   /** Guest กลายเป็นบัญชีอีเมล รหัสของเครื่องใช้เข้าไม่ได้อีก */
   upgradeUser(id: string, email: string, pass: string) { this.tx(() => { this.q('UPDATE users SET email=?, pass=? WHERE id=?').run(email, pass, id); this.dropLogins(id); this.dropUserSessions(id); }); }
-  userByEmail(email: string) { return this.q('SELECT id,pass FROM users WHERE email=?').get(email) as { id: string; pass: string } | undefined; }
+  userByEmail(email: string) { return this.q('SELECT id,pass,verified FROM users WHERE email=?').get(email) as { id: string; pass: string; verified: number } | undefined; }
+  user(id: string) { return this.q('SELECT id,email,verified,suspended,reason FROM users WHERE id=?').get(id) as { id: string; email: string | null; verified: number; suspended: number; reason: string } | undefined; }
+  setVerified(id: string) { this.q('UPDATE users SET verified=? WHERE id=? AND verified=0').run(Date.now(), id); }
+  setPass(id: string, pass: string) { this.q('UPDATE users SET pass=? WHERE id=?').run(pass, id); }
+  /** until = เวลาสิ้นสุดการระงับ (0 = ไม่ระงับ) */
+  setSuspended(id: string, until: number, reason: string) { this.q('UPDATE users SET suspended=?, reason=? WHERE id=?').run(until, reason, id); }
+  /** ลิงก์ในอีเมล: เก็บเฉพาะ hash ขอใหม่แล้วลิงก์เก่าใช้ไม่ได้ และใช้ได้ครั้งเดียว */
+  addMailToken(hash: string, user: string, kind: string, email: string, exp: number) { this.tx(() => { this.dropMailTokens(user, kind); this.q('INSERT INTO mail_tokens VALUES(?,?,?,?,?)').run(hash, user, kind, email, exp); }); }
+  mailToken(hash: string, kind: string) { return this.q('SELECT user,email FROM mail_tokens WHERE hash=? AND kind=? AND exp>?').get(hash, kind, Date.now()) as { user: string; email: string } | undefined; }
+  dropMailTokens(user: string, kind: string) { this.q('DELETE FROM mail_tokens WHERE user=? AND kind=?').run(user, kind); }
+  setting(key: string) { return (this.q('SELECT value FROM settings WHERE key=?').get(key) as { value: string } | undefined)?.value; }
+  setSetting(key: string, value: string) { this.q('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, value); }
   findLogin(provider: string, subject: string) { return (this.q('SELECT user FROM logins WHERE provider=? AND subject=?').get(provider, subject) as { user: string } | undefined)?.user; }
   dropLogins(user: string) { this.q('DELETE FROM logins WHERE user=?').run(user); }
   addSession(hash: string, user: string, exp: number) { this.q('DELETE FROM sessions WHERE exp<?').run(Date.now()); this.q('INSERT INTO sessions VALUES(?,?,?)').run(hash, user, exp); }
-  session(hash: string) { return this.q('SELECT s.user, s.exp, u.email FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=?').get(hash) as { user: string; exp: number; email: string | null } | undefined; }
+  session(hash: string) { return this.q('SELECT s.user, s.exp, u.email, u.verified, u.suspended FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=?').get(hash) as { user: string; exp: number; email: string | null; verified: number; suspended: number } | undefined; }
   dropSession(hash: string) { this.q('DELETE FROM sessions WHERE hash=?').run(hash); }
   dropUserSessions(user: string) { this.q('DELETE FROM sessions WHERE user=?').run(user); }
   // ---------- ตัวละคร ----------
@@ -80,8 +100,8 @@ export class Db {
   idem(account: string, key: string) { return this.q('SELECT op,result FROM idem WHERE account=? AND key=?').get(account, key) as { op: string; result: string } | undefined; }
   saveIdem(account: string, key: string, op: string, result: string) { this.q('INSERT INTO idem VALUES(?,?,?,?,?)').run(account, key, op, result, Date.now()); }
   audit(a: AuditRow) { this.q('INSERT INTO audit(at,actor,action,item_uid,item_id,listing,price,fee,ip,session,flag,detail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(a.at, a.actor, a.action, a.itemUid ?? null, a.itemId ?? null, a.listing ?? null, a.price ?? null, a.fee ?? null, a.ip ?? null, a.session ?? null, a.flag ?? null, a.detail ?? null); }
-  auditTail(limit: number) { return this.q('SELECT * FROM audit ORDER BY n DESC LIMIT ?').all(limit); }
-  prune() { const now = Date.now(); this.q('DELETE FROM sessions WHERE exp<?').run(now); this.q('DELETE FROM idem WHERE at<?').run(now - 7 * 864e5); this.q('DELETE FROM receipts WHERE at<?').run(now - 30 * 864e5); this.q('DELETE FROM audit WHERE at<?').run(now - 180 * 864e5); }
+  auditTail(limit: number, f: { actor?: string; action?: string; item?: string } = {}) { return this.q('SELECT * FROM audit WHERE (?1 IS NULL OR actor=?1) AND (?2 IS NULL OR action=?2) AND (?3 IS NULL OR item_uid=?3) ORDER BY n DESC LIMIT ?4').all(f.actor || null, f.action || null, f.item || null, limit); }
+  prune() { const now = Date.now(); this.q('DELETE FROM sessions WHERE exp<?').run(now); this.q('DELETE FROM mail_tokens WHERE exp<?').run(now); this.q('DELETE FROM idem WHERE at<?').run(now - 7 * 864e5); this.q('DELETE FROM receipts WHERE at<?').run(now - 30 * 864e5); this.q('DELETE FROM audit WHERE at<?').run(now - 180 * 864e5); }
   // ---------- กิลด์ ----------
   guilds() { return this.q('SELECT id,name,notice,exp FROM guilds').all() as unknown as GuildRow[]; }
   members() { return this.q("SELECT m.account,m.guild,m.rank,a.name,json_extract(a.ch,'$.lv') AS lv FROM guild_members m JOIN accounts a ON a.id=m.account").all() as unknown as MemberRow[]; }

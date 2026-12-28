@@ -1,4 +1,10 @@
 export const CHAT_MAX = 120, NOTICE_MAX = 200, NAME_MAX = 14;
+/** อีโมตและประโยคสำเร็จรูป: ส่งเฉพาะรหัสที่อยู่ในรายการ จึงไม่มีข้อความอิสระให้ต้องกรอง */
+export const EMOTES: Record<string, string> = { hi: '👋', heart: '❤️', laugh: '😂', cry: '😭', ok: '👍', party: '🎉', wai: '🙏', what: '❓' };
+export const QUICK: Record<string, [th: string, en: string]> = {
+  hi: ['สวัสดี!', 'Hello!'], thanks: ['ขอบคุณนะ', 'Thank you!'], join: ['ไปล่ามอนด้วยกันไหม', 'Want to hunt together?'], invite: ['ชวนเข้าปาร์ตี้หน่อย', 'Please invite me to a party'], help: ['ช่วยด้วย!', 'Help!'],
+  wait: ['รอแป๊บนะ', 'Wait a moment'], follow: ['ตามมาเลย', 'Follow me'], plaza: ['เจอกันที่ลานหน้าเสาธง', 'Meet at the Flagpole Plaza'], good: ['เก่งมาก!', 'Well done!'], bye: ['ไปก่อนนะ แล้วเจอกัน', 'See you later!'],
+};
 const BAD = ['เหี้ย', 'สัส', 'สัด', 'ควย', 'หี', 'เย็ด', 'มึง', 'กู', 'แม่ง', 'ระยำ', 'fuck', 'shit', 'bitch', 'asshole', 'cunt', 'nigger', 'faggot'];
 // คำไทยสั้นบางคำเป็นส่วนหนึ่งของคำสุภาพ (เช่น "สัดส่วน", "กู้", "หีบ") จึงยกเว้นไว้
 const OK_AFTER: Record<string, string> = { สัด: '(?!ส่วน)', หี: '(?!บ)', กู: '(?![้่เรลฏ])', มึง: '' };

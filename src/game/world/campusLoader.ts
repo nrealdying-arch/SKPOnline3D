@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { BootError, loadBytes, type LoadOpts } from '../core/load.ts';
 import { pixelTexture } from '../core/engine.ts';
+import { gfx } from '../core/gfx.ts';
 import { Grid, type GridMeta } from './collision.ts';
 interface ChunkMeta { id: string; min: number[]; max: number[]; tris: number }
 interface Index { world: { x0: number; z0: number; x1: number; z1: number }; grid: GridMeta; chunks: ChunkMeta[] }
 interface Chunk { meta: ChunkMeta; mesh: THREE.Mesh | null; loading: boolean; fails: number; next: number }
-const BASE = import.meta.env.BASE_URL + 'world/', LOAD = 72, DROP = 100;
+const BASE = import.meta.env.BASE_URL + 'world/';
 async function gunzip(url: string, o?: LoadOpts): Promise<ArrayBuffer> {
   const b = await loadBytes(url, o), h = new Uint8Array(b, 0, Math.min(2, b.byteLength));
   if (h[0] !== 0x1f || h[1] !== 0x8b) return b;   // เซิร์ฟเวอร์บางตัวคลาย gzip มาให้แล้ว
@@ -57,7 +58,7 @@ export class Campus {
     const need: [number, Chunk][] = [];
     for (const c of this.chunks) {
       if (c.meta.id === 'base') continue; const d = this.dist(c.meta, x, z);
-      if (c.mesh && d > DROP) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = null; } else if (!c.mesh && !c.loading && d < LOAD && performance.now() >= c.next) need.push([d, c]);
+      if (c.mesh && d > gfx.cur.drop) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = null; } else if (!c.mesh && !c.loading && d < gfx.cur.load && performance.now() >= c.next) need.push([d, c]);
     }
     need.sort((a, b) => a[0] - b[0]); for (const [, c] of need.slice(0, 3 - this.busy)) { this.busy++; void this.load(c).finally(() => this.busy--); }
   }

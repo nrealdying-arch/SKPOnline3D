@@ -12,7 +12,8 @@ export type NetStatus = 'online' | 'reconnecting' | 'stopped';
 export interface Invite { kind: 'party' | 'guild'; id: string; from: string; name: string }
 /** ผลทดสอบจากเซิร์ฟเวอร์คือความจริงเสมอ: เครื่องนี้ทำนายเฉพาะการเดินของตัวเอง และไม่เขียนอะไรลง localStorage */
 export class NetSession implements Session {
-  readonly online = true; me!: SelfView; now = 0; grid: Grid; testJob = false; status: NetStatus = 'reconnecting'; why = ''; channel = 1; channels: ChannelInfo[] = []; party: PartyState | null = null; guild: GuildState | null = null; marketMode = 'open'; auth: Auth;
+  readonly online = true; me!: SelfView; now = 0; grid: Grid; testJob = false; status: NetStatus = 'reconnecting'; why = ''; channel = 1; channels: ChannelInfo[] = []; party: PartyState | null = null; guild: GuildState | null = null; marketMode = 'open'; auth: Auth; /** เวลาไปกลับของข้อความ (ms) */ ping: number | null = null; private pingAt = 0;
+  onEmote: (id: string, e: string) => void = () => {}; onMarket: (mode: string) => void = () => {};
   onChat: (l: ChatLine) => void = () => {}; onSocial: () => void = () => {}; onInvite: (i: Invite) => void = () => {}; onStatus: () => void = () => {}; onSelf: () => void = () => {}; retry: ReconnectManager;
   private tr: TransportAdapter; private ip = new SnapshotInterpolator(); private ents = new Map<string, MobView>(); private ppl = new Map<string, PlayerView>(); private ev: GameEvent[] = []; private n = 0; private wait = new Map<number, (r: Result) => void>();
   private seq = 0; private pend: { s: number; m: Move }[] = []; private out: Move[] = []; private outFrom = 0; private outAt = 0; private carry = 0; private mx = 0; private mz = 0; private px = 0; private pz = 0; private ex = 0; private ez = 0; private tp = 0; private heard = 0; private tgHold = 0; private welcome: ((ok: boolean) => void) | null = null;
@@ -26,7 +27,7 @@ export class NetSession implements Session {
     await this.tr.connect(); const ok = new Promise<boolean>(r => { this.welcome = r; setTimeout(() => r(false), 6000); }); this.tr.send({ t: 'hello', v: PROTOCOL_V, token: this.auth.token }); const good = await ok; this.welcome = null; if (!good) this.tr.close(); return good;
   }
   private lost() {
-    this.welcome?.(false); for (const f of this.wait.values()) f({ ok: false, err: 'net' }); this.wait.clear(); if (this.status === 'stopped' || !this.me) return; const was = this.status; this.status = 'reconnecting'; this.me.moving = false; this.onStatus(); if (was === 'online') this.retry.schedule();
+    this.welcome?.(false); for (const f of this.wait.values()) f({ ok: false, err: 'net' }); this.wait.clear(); if (this.status === 'stopped' || !this.me) return; const was = this.status; this.status = 'reconnecting'; this.ping = null; this.me.moving = false; this.onStatus(); if (was === 'online') this.retry.schedule();
   }
   private stop(why: string) { this.why = why; this.status = 'stopped'; this.retry.stop(); this.onStatus(); }
   private on(m: ServerMsg) {
@@ -42,7 +43,8 @@ export class NetSession implements Session {
       case 'res': this.wait.get(m.n)?.(m.r); this.wait.delete(m.n); return;
       case 'moved': this.channel = m.channel; this.channels = m.channels; this.now = m.at; this.reset(false); this.onSocial(); return;
       case 'chat': this.onChat(m.l); return; case 'party': this.party = m.p; this.onSocial(); return; case 'guild': this.guild = m.g; this.onSocial(); return; case 'invite': this.onInvite(m); return;
-      case 'kick': this.why = m.why; if (m.why !== 'auth' && m.why !== 'restart' && m.why !== 'full') this.stop(m.why); return; case 'pong': return;
+      case 'kick': this.why = m.why; if (m.why !== 'auth' && m.why !== 'restart' && m.why !== 'full') this.stop(m.why); return; case 'pong': { const ms = Math.max(0, Math.floor(performance.now()) - m.c); this.ping = this.ping === null ? ms : Math.round(this.ping * 0.6 + ms * 0.4); return; }
+      case 'emote': this.onEmote(m.id, m.e); return; case 'market': this.marketMode = m.mode; this.onMarket(m.mode); return;
     }
   }
   private reset(seq = true) { this.ip.clear(); this.ents.clear(); this.ppl.clear(); this.pend = []; this.out = []; this.ex = this.ez = 0; if (seq) { this.seq = 0; this.tp = 0; } }
@@ -67,6 +69,7 @@ export class NetSession implements Session {
   input(mx: number, mz: number) { this.mx = mx; this.mz = mz; }
   update(dt: number): GameEvent[] {
     const me = this.me, t = performance.now(); if (this.status !== 'online') return []; if (t - this.heard > 5000) { this.tr.close(); this.lost(); return []; }
+    if (t >= this.pingAt) { this.pingAt = t + 2000; this.tr.send({ t: 'ping', c: Math.floor(t) }); }
     this.now += dt; this.carry = Math.min(100, this.carry + dt * 1000); const ms = Math.floor(this.carry), l = Math.hypot(this.mx, this.mz), k = l > 1 ? 1 / l : 1, x = Math.trunc(this.mx * k * 100), z = Math.trunc(this.mz * k * 100); this.carry -= ms; me.moving = false;
     if (ms > 0 && (x || z) && !me.dead) { const m: Move = [x, z, ms], p = { x: this.px, z: this.pz }; this.walk(p, m); me.moving = p.x !== this.px || p.z !== this.pz; this.px = p.x; this.pz = p.z; me.dir = Math.atan2(x, z); this.seq++; if (!this.out.length) this.outFrom = this.seq; this.out.push(m); this.pend.push({ s: this.seq, m }); if (this.pend.length > 1500) this.pend.shift(); }
     else if (me.target && !me.dead) { const q = this.ents.get(me.target); if (q && Math.hypot(q.x - me.x, q.z - me.z) < me.d.range + 1) me.dir = Math.atan2(q.x - me.x, q.z - me.z); }
@@ -80,6 +83,8 @@ export class NetSession implements Session {
   partyAct(act: PartyAct) { return this.ask(n => ({ t: 'party', n, act })); }
   guildAct(act: GuildAct) { return this.ask(n => ({ t: 'guild', n, act })); }
   chat(to: ChatScope, m: string) { return this.tr.send({ t: 'chat', to, m }); }
+  quick(to: ChatScope, q: string) { return this.tr.send({ t: 'quick', to, q }); }
+  emote(e: string) { return this.tr.send({ t: 'emote', e }); }
   save() { /* เซิร์ฟเวอร์เป็นคนบันทึก */ }
 }
 export type { Character };

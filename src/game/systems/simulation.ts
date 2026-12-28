@@ -1,5 +1,5 @@
 /** แกนจำลองเกมแบบไม่มีภาพ: เป็นผู้ตัดสินดาเมจ ดรอป EXP คูลดาวน์ และคำสั่งทั้งหมด (ออฟไลน์รันในเบราว์เซอร์) */
-import { ITEMS, MONSTERS, SKILLS, WORLD } from '../data/index.ts';
+import { ITEMS, LANDMARKS, MONSTERS, SKILLS, WORLD, type QuestStep } from '../data/index.ts';
 import { STAT_KEYS, type Character, type Cmd, type Derived, type GameEvent, type Item, type Mods, type MonsterDef, type Rect, type Result } from '../types.ts';
 import type { Grid } from '../world/collision.ts';
 import { inRect, zoneAt } from '../world/zones.ts';
@@ -7,6 +7,7 @@ import { addExp, levelFactor, monsterHit, playerHit, rollLoot, type Hit, type Rn
 import { changeJob, fillBar, setBar, unlocked } from './classSystem.ts';
 import { fuse } from './fusionSystem.ts';
 import { INV_MAX, STORE_MAX, addItem, equip, makeItem, moveItem, sellPrice, takeItem, unequip } from './inventory.ts';
+import { bumpQuests, claimQuest, questDay, syncQuests } from './questSystem.ts';
 import { refine } from './refineSystem.ts';
 import { derive, expNeed } from './stats.ts';
 
@@ -34,6 +35,8 @@ export class GameSim {
   partyOf: (p: PlayerEnt) => PlayerEnt[] = p => [p]; share = { exp: true, bonus: 0.1, loot: 'round' as 'round' | 'killer' }; private turn = 0;
   /** ตัวคูณเงินจากมอน (เซิร์ฟเวอร์ใช้ลดเมื่อฟาร์มเกินเพดานรายวัน) */
   coinScale: (p: PlayerEnt) => number = () => 1; onGain: (p: PlayerEnt, exp: number, coin: number) => void = () => {};
+  /** วันของภารกิจ (เทสต์เปลี่ยนได้) */
+  today: () => string = questDay;
   constructor(grid: Grid, rng: Rng = Math.random) {
     this.grid = grid; this.rng = rng; let n = 0;
     for (const s of WORLD.spawns) for (let i = 0; i < s.n; i++) {
@@ -45,7 +48,7 @@ export class GameSim {
   addPlayer(ch: Character): PlayerEnt {
     const q = this.grid.nearestFree(ch.x, ch.z) ?? { x: WORLD.spawn[0], z: WORLD.spawn[1] };
     const p: PlayerEnt = { id: ch.id, ch, d: derive(ch), x: q.x, z: q.z, dir: 0, mx: 0, mz: 0, moving: false, dead: ch.hp <= 0, target: null, atkAt: 0, cds: {}, fightAt: -99, regenAt: 0, useAt: 0, buffs: {}, droneAt: 0, moveAt: -1, streak: { id: '', n: 0 } };
-    this.players.set(ch.id, p); this.refresh(p); return p;
+    this.players.set(ch.id, p); this.refresh(p); syncQuests(ch, this.today()); return p;
   }
   removePlayer(id: string) { this.players.delete(id); this.fields = this.fields.filter(f => f.p.id !== id); for (const m of this.mobs.values()) { m.dmg.delete(id); if (m.target === id) this.goHome(m); } }
   refresh(p: PlayerEnt) { p.d = derive(p.ch, Object.keys(p.buffs).filter(k => p.buffs[k] > this.now).map(k => SKILLS[k].mods as Mods)); p.ch.hp = Math.min(p.ch.hp, p.d.maxHp); p.ch.sp = Math.min(p.ch.sp, p.d.maxSp); }
@@ -84,11 +87,16 @@ export class GameSim {
       case 'lock': { const it = c.inv.find(q => q.uid === cmd.uid) ?? Object.values(c.equip).find(q => q?.uid === cmd.uid); if (!it) return no('no_item'); if (it.lock) delete it.lock; else it.lock = true; return { ok: true }; }
       case 'deposit': return this.nearNpc(p, 'storage') ? moveItem(c.inv, c.storage, cmd.uid, cmd.qty, STORE_MAX) : no('too_far');
       case 'withdraw': return this.nearNpc(p, 'storage') ? moveItem(c.storage, c.inv, cmd.uid, cmd.qty, INV_MAX) : no('too_far');
-      case 'refine': { if (!this.nearNpc(p, 'smith')) return no('too_far'); const r = refine(c, cmd.uid, !!cmd.protect, p.d.refine, this.rng); this.refresh(p); return r; }
-      case 'fuse': return this.nearNpc(p, 'fusion') ? fuse(c, cmd.recipe, cmd.uids, cmd.slot ?? null, cmd.keep ?? null, p.d.refine, this.rng) : no('too_far');
+      case 'refine': { if (!this.nearNpc(p, 'smith')) return no('too_far'); const r = refine(c, cmd.uid, !!cmd.protect, p.d.refine, this.rng); this.refresh(p); if (r.ok) this.quest(p, s => s.do === 'refine'); return r; }
+      case 'fuse': { if (!this.nearNpc(p, 'fusion')) return no('too_far'); const r = fuse(c, cmd.recipe, cmd.uids, cmd.slot ?? null, cmd.keep ?? null, p.d.refine, this.rng); if (r.ok) this.quest(p, s => s.do === 'fuse'); return r; }
+      case 'quest': {
+        const job = c.jobLv, r = claimQuest(c, cmd.id, this.coinScale(p)); if (!r.ok) return r; this.onGain(p, r.exp as number, r.coin as number); if (c.jobLv > job) fillBar(c); if (r.up) this.levelled(p); else this.refresh(p); return r;
+      }
       default: return no('bad_input');
     }
   }
+  private quest(p: PlayerEnt, hit: (s: QuestStep) => boolean) { for (const q of bumpQuests(p.ch, hit)) this.events.push({ t: 'quest', id: p.id, q: q.id, done: q.done }); }
+  private levelled(p: PlayerEnt) { this.refresh(p); p.ch.hp = p.d.maxHp; p.ch.sp = p.d.maxSp; syncQuests(p.ch, this.today()); this.events.push({ t: 'level', id: p.id, lv: p.ch.lv }); }
   nearNpc(p: PlayerEnt, id: string) { const n = WORLD.npcs.find(q => q.id === id)!; return Math.hypot(n.x - p.x, n.z - p.z) < 7; }
   private heal(p: PlayerEnt, n: number, k: 'hp' | 'sp') { const mx = k === 'hp' ? p.d.maxHp : p.d.maxSp, v = Math.round(Math.min(n, mx - p.ch[k])); p.ch[k] += v; if (v > 0) this.events.push({ t: 'heal', id: p.id, n: v, k }); }
   private hits(p: { x: number; z: number }, x: number, z: number, r: number) { return [...this.mobs.values()].filter(m => m.state !== 'dead' && Math.hypot(m.x - x, m.z - z) <= r + m.def.scale * 0.5 && this.sees(p, m)); }
@@ -132,11 +140,11 @@ export class GameSim {
     m.state = 'dead'; m.moving = false; m.until = this.now + m.respawn; this.events.push({ t: 'kill', id: m.id, mob: m.kind, by: by.id });
     let top = by, best = 0; const exps = new Map<PlayerEnt, number>(); for (const [id, n] of m.dmg) { const q = this.players.get(id); if (!q || q.dead) continue; if (n > best) { best = n; top = q; } const team = this.share.exp ? this.partyOf(q).filter(a => !a.dead) : [q], each = m.def.exp * n / m.maxHp * (1 + this.share.bonus * (team.length - 1)) / team.length; for (const a of team) exps.set(a, (exps.get(a) ?? 0) + each); }
     const team = this.partyOf(top).filter(a => !a.dead), loot = rollLoot(m.kind, this.rng, top.d.dropRate, top.d.coinRate), owner = team.length > 1 && this.share.loot === 'round' ? team[this.turn++ % team.length] : top, cut = Math.floor(loot.coin / Math.max(1, team.length));
-    for (const [p, raw] of exps) {
+    const zone = 'zone:' + zoneAt(m.home.x, m.home.z).id; for (const [p, raw] of exps) {
       const exp = Math.max(1, Math.round(raw * levelFactor(p.ch.lv, m.def.lv))); let coin = team.includes(p) ? cut + (p === top ? loot.coin - cut * team.length : 0) : 0, items: Item[] = []; coin = Math.floor(coin * this.coinScale(p));
       if (p === owner) items = loot.items.map(it => ({ ...it })).filter(it => addItem(p.ch.inv, it) || (this.events.push({ t: 'note', id: p.id, key: 'bag_full' }), false)); p.ch.coin += coin; this.onGain(p, exp, coin);
-      const job = p.ch.jobLv, up = addExp(p.ch, exp); if (p.ch.jobLv > job) { fillBar(p.ch); this.refresh(p); } this.events.push({ t: 'gain', id: p.id, exp, coin, items });
-      if (up) { this.refresh(p); p.ch.hp = p.d.maxHp; p.ch.sp = p.d.maxSp; this.events.push({ t: 'level', id: p.id, lv: p.ch.lv }); }
+      const job = p.ch.jobLv, up = addExp(p.ch, exp); if (p.ch.jobLv > job) { fillBar(p.ch); this.refresh(p); } this.events.push({ t: 'gain', id: p.id, exp, coin, items, from: m.kind });
+      if (up) this.levelled(p); this.quest(p, s => s.kill === '*' || s.kill === m.kind || s.kill === zone);
     }
     m.dmg.clear(); for (const p of this.players.values()) if (p.target === m.id) p.target = null;
   }
@@ -158,7 +166,7 @@ export class GameSim {
     if (p.dead) { p.moving = false; return; }
     if (p.mx || p.mz) this.step(p, p.mx, p.mz, dt); p.moving = this.now <= p.moveAt;
     for (const k in p.buffs) if (p.buffs[k] <= this.now) { delete p.buffs[k]; this.refresh(p); }
-    if (this.now >= p.regenAt) { p.regenAt = this.now + 1; const calm = this.now - p.fightAt > 5, safe = zoneAt(p.x, p.z).safe; const k = safe ? 0.08 : calm ? 0.03 : 0.004; p.ch.hp = Math.min(p.d.maxHp, p.ch.hp + p.d.maxHp * k); p.ch.sp = Math.min(p.d.maxSp, p.ch.sp + p.d.maxSp * ((safe ? 0.1 : calm ? 0.04 : 0.015) + p.d.spRegen));
+    if (this.now >= p.regenAt) { p.regenAt = this.now + 1; const day = this.today(); if (p.ch.quest?.day !== day) syncQuests(p.ch, day); this.quest(p, s => { const l = s.visit && LANDMARKS[s.visit]; return !!l && Math.hypot(l.at[0] - p.x, l.at[1] - p.z) <= l.r; }); const calm = this.now - p.fightAt > 5, safe = zoneAt(p.x, p.z).safe; const k = safe ? 0.08 : calm ? 0.03 : 0.004; p.ch.hp = Math.min(p.d.maxHp, p.ch.hp + p.d.maxHp * k); p.ch.sp = Math.min(p.d.maxSp, p.ch.sp + p.d.maxSp * ((safe ? 0.1 : calm ? 0.04 : 0.015) + p.d.spRegen));
       let dot = 0; for (const k in p.buffs) dot += SKILLS[k].dot ?? 0; if (dot) { const n = Math.min(Math.ceil(p.d.maxHp * dot), Math.floor(p.ch.hp) - 1); if (n > 0) { p.ch.hp -= n; this.events.push({ t: 'dmg', on: 'p', id: p.id, by: '', n, crit: false, miss: false }); } } }   // สถานะผิดปกติไม่ทำให้ตาย
     const m = p.target && this.mobs.get(p.target); if (!m || m.state === 'dead') { p.target = null; return; }
     const drone = p.buffs.tech_drone > this.now ? SKILLS.tech_drone.drone! : 0, dist = Math.hypot(m.x - p.x, m.z - p.z) - m.def.scale * 0.5;
