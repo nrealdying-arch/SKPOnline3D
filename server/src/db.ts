@@ -19,7 +19,21 @@ CREATE TABLE IF NOT EXISTS idem(account TEXT NOT NULL, key TEXT NOT NULL, op TEX
 CREATE TABLE IF NOT EXISTS audit(n INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, item_uid TEXT, item_id TEXT, listing TEXT, price INTEGER, fee INTEGER, ip TEXT, session TEXT, flag TEXT, detail TEXT) STRICT;
 CREATE TABLE IF NOT EXISTS guilds(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, notice TEXT NOT NULL DEFAULT '', exp INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE IF NOT EXISTS guild_members(account TEXT PRIMARY KEY REFERENCES accounts(id), guild TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, rank TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE, pass TEXT, created INTEGER NOT NULL, CHECK((email IS NULL) = (pass IS NULL))) STRICT;
+CREATE TABLE IF NOT EXISTS logins(provider TEXT NOT NULL, subject TEXT NOT NULL, user TEXT NOT NULL REFERENCES users(id), PRIMARY KEY(provider, subject)) STRICT;
+CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user TEXT NOT NULL REFERENCES users(id), exp INTEGER NOT NULL) STRICT;
+CREATE INDEX IF NOT EXISTS sessions_exp ON sessions(exp);
 `;
+/** ตาราง accounts หนึ่งแถว = หนึ่งตัวละคร (id = character_id ที่ปาร์ตี้ กิลด์ แชท และตลาดอ้างถึง) ส่วน users = เจ้าของ
+ *  v1: บัญชี Guest เดิมที่มีตัวละครเดียวได้ user ของตัวเอง เครื่องเดิมจึงล็อกอินได้เหมือนเดิม */
+const UPGRADE = [`
+ALTER TABLE accounts ADD COLUMN owner TEXT REFERENCES users(id);
+ALTER TABLE accounts ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;
+INSERT INTO users(id, created) SELECT 'u_' || id, created FROM accounts;
+UPDATE accounts SET owner = 'u_' || id;
+INSERT INTO logins(provider, subject, user) SELECT provider, subject, 'u_' || account FROM identities;
+CREATE INDEX accounts_owner ON accounts(owner);
+`];
 export interface AccountRow { id: string; name: string; ch: string; channel: number; day: string; day_coin: number }
 /** SQLite ในตัว Node: คำสั่งทำงานแบบ synchronous จึงรวมหลายตารางเป็น transaction เดียวได้ตรงไปตรงมา */
 export class Db {
@@ -27,6 +41,7 @@ export class Db {
   constructor(path: string) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
     this.sql = new DatabaseSync(path); this.sql.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;'); this.sql.exec(SCHEMA);
+    this.tx(() => { const v = Number((this.sql.prepare('PRAGMA user_version').get() as { user_version: number }).user_version); for (let i = v; i < UPGRADE.length; i++) this.sql.exec(UPGRADE[i]); this.sql.exec('PRAGMA user_version=' + Math.max(v, UPGRADE.length)); });
   }
   private q(s: string) { let p = this.st.get(s); if (!p) this.st.set(s, p = this.sql.prepare(s)); return p; }
   tx<T>(f: () => T): T {
@@ -35,11 +50,26 @@ export class Db {
   }
   close() { this.sql.close(); }
   // ---------- บัญชี ----------
-  findIdentity(provider: string, subject: string) { return (this.q('SELECT account FROM identities WHERE provider=? AND subject=?').get(provider, subject) as { account: string } | undefined)?.account; }
+  createUser(id: string, email: string | null, pass: string | null, device: string | null) { this.tx(() => { this.q('INSERT INTO users(id,email,pass,created) VALUES(?,?,?,?)').run(id, email, pass, Date.now()); if (device) this.q("INSERT INTO logins VALUES('device',?,?)").run(device, id); }); }
+  /** Guest กลายเป็นบัญชีอีเมล รหัสของเครื่องใช้เข้าไม่ได้อีก */
+  upgradeUser(id: string, email: string, pass: string) { this.tx(() => { this.q('UPDATE users SET email=?, pass=? WHERE id=?').run(email, pass, id); this.dropLogins(id); this.dropUserSessions(id); }); }
+  userByEmail(email: string) { return this.q('SELECT id,pass FROM users WHERE email=?').get(email) as { id: string; pass: string } | undefined; }
+  findLogin(provider: string, subject: string) { return (this.q('SELECT user FROM logins WHERE provider=? AND subject=?').get(provider, subject) as { user: string } | undefined)?.user; }
+  dropLogins(user: string) { this.q('DELETE FROM logins WHERE user=?').run(user); }
+  addSession(hash: string, user: string, exp: number) { this.q('DELETE FROM sessions WHERE exp<?').run(Date.now()); this.q('INSERT INTO sessions VALUES(?,?,?)').run(hash, user, exp); }
+  session(hash: string) { return this.q('SELECT s.user, s.exp, u.email FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=?').get(hash) as { user: string; exp: number; email: string | null } | undefined; }
+  dropSession(hash: string) { this.q('DELETE FROM sessions WHERE hash=?').run(hash); }
+  dropUserSessions(user: string) { this.q('DELETE FROM sessions WHERE user=?').run(user); }
+  // ---------- ตัวละคร ----------
+  characters(user: string) { return (this.q('SELECT id FROM accounts WHERE owner=? AND deleted=0 ORDER BY created, rowid').all(user) as { id: string }[]).map(r => r.id); }
+  owner(id: string) { return (this.q('SELECT owner FROM accounts WHERE id=? AND deleted=0').get(id) as { owner: string } | undefined)?.owner; }
+  moveCharacters(from: string, to: string) { this.q('UPDATE accounts SET owner=? WHERE owner=? AND deleted=0').run(to, from); }
+  /** ลบแบบเก็บแถวไว้ (ผู้ดูแลกู้ได้ และประวัติตลาดยังอ้างถึงได้) แล้วคืนชื่อให้คนอื่นใช้ */
+  deleteCharacter(id: string) { this.q("UPDATE accounts SET deleted=?, name='~'||id WHERE id=?").run(Date.now(), id); }
   nameTaken(name: string) { return !!this.q('SELECT 1 FROM accounts WHERE name=?').get(name); }
   idByName(name: string) { return (this.q('SELECT id FROM accounts WHERE name=?').get(name) as { id: string } | undefined)?.id; }
-  createAccount(ch: Character, provider: string, subject: string) { const now = Date.now(); this.tx(() => { this.q('INSERT INTO accounts(id,name,ch,coin,created,seen) VALUES(?,?,?,?,?,?)').run(ch.id, ch.name, JSON.stringify(ch), ch.coin, now, now); this.q('INSERT INTO identities VALUES(?,?,?)').run(provider, subject, ch.id); }); }
-  account(id: string) { return this.q('SELECT id,name,ch,channel,day,day_coin FROM accounts WHERE id=?').get(id) as AccountRow | undefined; }
+  createCharacter(ch: Character, owner: string) { const now = Date.now(); this.q('INSERT INTO accounts(id,name,ch,coin,created,seen,owner) VALUES(?,?,?,?,?,?,?)').run(ch.id, ch.name, JSON.stringify(ch), ch.coin, now, now, owner); }
+  account(id: string) { return this.q('SELECT id,name,ch,channel,day,day_coin FROM accounts WHERE id=? AND deleted=0').get(id) as AccountRow | undefined; }
   saveAccount(ch: Character, channel: number, day: string, dayCoin: number) { this.q('UPDATE accounts SET ch=?, coin=?, channel=?, day=?, day_coin=?, seen=? WHERE id=?').run(JSON.stringify(ch), ch.coin, channel, day, Math.floor(dayCoin), Date.now(), ch.id); }
   totalCoin() { return Number((this.q('SELECT COALESCE(SUM(coin),0) AS n FROM accounts').get() as { n: number }).n); }
   // ---------- ตลาด ----------
@@ -51,7 +81,7 @@ export class Db {
   saveIdem(account: string, key: string, op: string, result: string) { this.q('INSERT INTO idem VALUES(?,?,?,?,?)').run(account, key, op, result, Date.now()); }
   audit(a: AuditRow) { this.q('INSERT INTO audit(at,actor,action,item_uid,item_id,listing,price,fee,ip,session,flag,detail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(a.at, a.actor, a.action, a.itemUid ?? null, a.itemId ?? null, a.listing ?? null, a.price ?? null, a.fee ?? null, a.ip ?? null, a.session ?? null, a.flag ?? null, a.detail ?? null); }
   auditTail(limit: number) { return this.q('SELECT * FROM audit ORDER BY n DESC LIMIT ?').all(limit); }
-  prune() { const now = Date.now(); this.q('DELETE FROM idem WHERE at<?').run(now - 7 * 864e5); this.q('DELETE FROM receipts WHERE at<?').run(now - 30 * 864e5); this.q('DELETE FROM audit WHERE at<?').run(now - 180 * 864e5); }
+  prune() { const now = Date.now(); this.q('DELETE FROM sessions WHERE exp<?').run(now); this.q('DELETE FROM idem WHERE at<?').run(now - 7 * 864e5); this.q('DELETE FROM receipts WHERE at<?').run(now - 30 * 864e5); this.q('DELETE FROM audit WHERE at<?').run(now - 180 * 864e5); }
   // ---------- กิลด์ ----------
   guilds() { return this.q('SELECT id,name,notice,exp FROM guilds').all() as unknown as GuildRow[]; }
   members() { return this.q("SELECT m.account,m.guild,m.rank,a.name,json_extract(a.ch,'$.lv') AS lv FROM guild_members m JOIN accounts a ON a.id=m.account").all() as unknown as MemberRow[]; }

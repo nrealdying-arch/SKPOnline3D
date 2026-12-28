@@ -1,15 +1,17 @@
 import * as THREE from 'three';
-import { CLASSES } from '../data/index.ts';
+import { CLASSES, LOOKS } from '../data/index.ts';
+import type { CharLook } from '../types.ts';
 import { ACTOR_MAT, ball, box, build, cyl, type Part } from './mesh.ts';
-export interface Look { top: string; top2: string; hat: string; hair: string; bottom: string; tool: 'pen' | 'none' | 'broom' | 'basket' | 'gun' | 'bat' | 'mic' | 'pan' | 'tablet' | 'square' | 'kit' | 'wrench' | 'globe' }
+export interface Look { top: string; top2: string; hat: string; hair: string; bottom: string; pin?: string; tool: 'pen' | 'none' | 'broom' | 'basket' | 'gun' | 'bat' | 'mic' | 'pan' | 'tablet' | 'square' | 'kit' | 'wrench' | 'globe' }
+type Dyed = Look & { pin: string };
 export const STUDENT: Look = { top: '#ff86b6', top2: '#59b9f2', hat: '#59b9f2', hair: '#3a2419', bottom: '#27406e', tool: 'pen' };
 /** ชุดตามสายอาชีพ */
-export const classLook = (cls: string): Look => ({ ...STUDENT, ...(CLASSES[cls] ?? CLASSES.novice).look } as Look);
+export const classLook = (cls: string, look?: CharLook): Dyed => { const l = { pin: 'none', ...STUDENT, ...(CLASSES[cls] ?? CLASSES.novice).look } as Dyed; if (look) for (const k of ['top', 'hair', 'hat', 'pin'] as const) l[k] = LOOKS[k][look[k]] || l[k]; return l; };
 const cache = new Map<string, THREE.BufferGeometry[]>();
 export function geos(l: Look) {
   const key = JSON.stringify(l); let g = cache.get(key); if (g) return g; const skin = '#f6cfa9';
-  const body = build([[box(0.3, 0.46, 0.32), l.top, 0.15, 0.78, 0], [box(0.3, 0.46, 0.32), l.top2, -0.15, 0.78, 0], [box(0.62, 0.14, 0.34), l.bottom, 0, 0.52, 0], [box(0.22, 0.08, 0.34), '#ffffff', 0, 1.0, 0.01], [box(0.36, 0.36, 0.14), '#f4a93c', 0, 0.8, -0.23]]);
-  const head = build([[ball(0.36, 1), skin, 0, 0.3, 0], [new THREE.SphereGeometry(0.385, 8, 5, 0, 6.3, 0, 1.75), l.hair, 0, 0.32, -0.04, -0.25], [new THREE.SphereGeometry(0.4, 8, 4, 0, 6.3, 0, 1.25), l.hat, 0, 0.38, 0], [box(0.44, 0.04, 0.26), l.top, 0, 0.47, 0.38, 0.1], [box(0.07, 0.11, 0.04), '#2b1a14', 0.13, 0.27, 0.335], [box(0.07, 0.11, 0.04), '#2b1a14', -0.13, 0.27, 0.335], [box(0.08, 0.04, 0.03), '#f59aa6', 0.22, 0.17, 0.29], [box(0.08, 0.04, 0.03), '#f59aa6', -0.22, 0.17, 0.29]]);
+  const body = build([[box(0.3, 0.46, 0.32), l.top, 0.15, 0.78, 0], [box(0.3, 0.46, 0.32), l.top2, -0.15, 0.78, 0], [box(0.62, 0.14, 0.34), l.bottom, 0, 0.52, 0], [box(0.22, 0.08, 0.34), '#ffffff', 0, 1.0, 0.01], [box(0.36, 0.36, 0.14), '#f4a93c', 0, 0.8, -0.23], ...(l.pin && l.pin !== 'none' ? [[cyl(0.075, 0.075, 0.05, 6), l.pin, 0.17, 0.88, 0.175, Math.PI / 2] as Part] : [])]);
+  const head = build([[ball(0.36, 1), skin, 0, 0.3, 0], [new THREE.SphereGeometry(0.385, 8, 5, 0, 6.3, 0, 1.75), l.hair, 0, 0.32, -0.04, -0.25], ...(l.hat === 'none' ? [] : [[new THREE.SphereGeometry(0.4, 8, 4, 0, 6.3, 0, 1.25), l.hat, 0, 0.38, 0], [box(0.44, 0.04, 0.26), l.hat, 0, 0.47, 0.38, 0.1]] as Part[]), [box(0.07, 0.11, 0.04), '#2b1a14', 0.13, 0.27, 0.335], [box(0.07, 0.11, 0.04), '#2b1a14', -0.13, 0.27, 0.335], [box(0.08, 0.04, 0.03), '#f59aa6', 0.22, 0.17, 0.29], [box(0.08, 0.04, 0.03), '#f59aa6', -0.22, 0.17, 0.29]]);
   const leg = build([[box(0.2, 0.3, 0.22), l.bottom, 0, -0.13, 0], [box(0.16, 0.16, 0.18), '#ffffff', 0, -0.33, 0], [box(0.21, 0.12, 0.32), '#2a2f3a', 0, -0.44, 0.04]]);
   const arm = (c: string, tool: boolean) => { const p: Part[] = [[box(0.16, 0.22, 0.2), c, 0, -0.08, 0], [box(0.13, 0.22, 0.15), skin, 0, -0.28, 0]];
     if (tool && l.tool === 'pen') p.push([cyl(0.05, 0.05, 0.8, 6), '#ffd23f', 0, -0.4, 0.32, Math.PI / 2], [new THREE.ConeGeometry(0.05, 0.16, 6), '#3a3a3a', 0, -0.4, 0.8, Math.PI / 2], [cyl(0.055, 0.055, 0.1, 6), '#ff6f9f', 0, -0.4, -0.12, Math.PI / 2]);

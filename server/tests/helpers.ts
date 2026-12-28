@@ -9,6 +9,7 @@ import type { Character, Item, Result } from "../../src/game/types.ts";
 import { startServer } from "../src/app.ts";
 import { readConfig, type Config } from "../src/config.ts";
 
+export const LOOK = { top: 0, hair: 0, hat: 0, pin: 0 };
 export type App = Awaited<ReturnType<typeof startServer>>;
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export const key = () => "k_" + randomBytes(12).toString("hex");
@@ -28,6 +29,8 @@ export const gear = (id = "steel_pen", tier = 1): Item => makeGear(id, tier, Mat
 /** A scripted player: real HTTP and a real WebSocket. */
 export class Client {
   ws!: WebSocket;
+  /** user = account session, token = play session of one character */
+  user = "";
   token = "";
   id = "";
   welcome!: Extract<ServerMsg, { t: "welcome" }>;
@@ -49,14 +52,21 @@ export class Client {
     return this.app.acc.get(this.id)!.ch;
   }
   async login() {
-    const r = await fetch(`http://${this.url}/api/auth/login`, {
-      method: "POST",
-      body: JSON.stringify({ provider: "device", credential: this.secret, name: this.name }),
-    });
-    const j = (await r.json()) as { ok: boolean; token: string };
-    if (!j.ok) throw new Error("login failed");
-    this.token = j.token;
+    this.user = (await this.api("/api/auth/login", { provider: "device", credential: this.secret })).token;
+    const list = await this.api("/api/characters", undefined, "GET");
+    const id = list.rows[0]?.id ?? (await this.api("/api/characters", { name: this.name, cls: "novice", look: LOOK })).id;
+    await this.play(id);
     return this;
+  }
+  /** Account-level call with the user token. */
+  async api(path: string, body?: unknown, method = "POST"): Promise<any> {
+    const r = await fetch(`http://${this.url}${path}`, { method, headers: { authorization: `Bearer ${this.user}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    return { ...((await r.json()) as object), http: r.status };
+  }
+  async play(id: string) {
+    const r = await this.api(`/api/characters/${id}/play`);
+    if (!r.ok) throw new Error("play failed: " + r.err);
+    this.token = r.token;
   }
   async connect() {
     const ws = (this.ws = new WebSocket(`ws://${this.url}/ws`));

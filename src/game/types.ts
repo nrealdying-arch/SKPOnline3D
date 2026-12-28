@@ -30,7 +30,10 @@ export interface MonsterDef {
 export type Mods = Partial<Record<'atkPct' | 'matkPct' | 'defPct' | 'hpPct' | 'spPct' | 'aspdPct' | 'speedPct' | 'crit' | 'flee' | 'range' | 'dropRate' | 'coinRate' | 'refine' | 'feeCut' | 'spRegen' | 'guard' | 'healPct' | 'triage' | 'ward' | 'streak' | 'intAtk', number>>;
 export interface ClassDef { name: L10n; icon: string; desc: L10n; basic: 'atk' | 'matk'; range: number; mods: Mods; auto: Partial<Record<StatKey, number>>; look: { top: string; top2: string; hat: string; bottom: string; tool: string } }
 export interface BotConfig { radius: number; hpPct: number; spPct: number; order: number[]; useSkill: boolean[] }
+/** ลำดับสีใน LOOKS */
+export interface CharLook { top: number; hair: number; hat: number; pin: number }
 export interface Character {
+  look?: CharLook;
   v: number; id: string; name: string; cls: string; lv: number; exp: number; jobLv: number; jobExp: number;
   pts: number; stats: Record<StatKey, number>; hp: number; sp: number; coin: number;
   inv: Item[]; storage: Item[]; equip: Partial<Record<Slot, Item>>; bar: (string | null)[]; x: number; z: number; bot: BotConfig;

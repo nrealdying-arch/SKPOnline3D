@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 /** กล้องเฉียง ~45 องศา ตามตัวละคร หมุนทีละ 45 องศา (Q/E) และซูมได้ */
 export class IsoCamera {
-  cam = new THREE.PerspectiveCamera(34, 1, 2, 130); dist = 31; yaw = -Math.PI * 0.2; private yawTo = this.yaw; private distTo = 31; private at = new THREE.Vector3(); private init = false;
+  cam = new THREE.PerspectiveCamera(34, 1, 2, 130); dist: number; yaw = -Math.PI * 0.2; private yawTo = this.yaw; private distTo: number; private at = new THREE.Vector3(); private init = false;
+  constructor(dist = 31) { this.dist = this.distTo = dist; }
   resize(w: number, h: number) { this.cam.aspect = w / h; this.cam.fov = w < h ? 46 : 34; this.cam.updateProjectionMatrix(); }
   rotate(steps: number) { this.yawTo += steps * Math.PI / 4; }
   zoom(k: number) { this.distTo = Math.min(42, Math.max(13, this.distTo * k)); }

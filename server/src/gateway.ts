@@ -51,14 +51,17 @@ export class Gateway {
     ws.on('close', () => { clearTimeout(late); if (me && me.ws === ws) { me.ws = null; me.goneAt = Date.now(); me.p.mx = me.p.mz = 0; this.acc.save(me.acc); } });
   }
   private hello(ws: WebSocket, ip: string, v: number, token: string): Live | null {
-    if (v !== PROTOCOL_V) { this.kick(ws, 'version'); return null; } const s = this.acc.session(token); if (!s) { this.kick(ws, 'auth'); return null; } if ((this.banned.get(s.account) ?? 0) > Date.now()) { this.kick(ws, 'cheat'); return null; }
+    if (v !== PROTOCOL_V) { this.kick(ws, 'version'); return null; } const s = this.acc.session(token); if (!s) { this.kick(ws, 'auth'); return null; } if ((this.banned.get(s.user) ?? 0) > Date.now()) { this.kick(ws, 'cheat'); return null; }
     this.acc.touch(s); let l = this.live.get(s.account);
     if (l) { const old = l.ws; l.ws = ws; l.session = s; l.ip = ip; l.ack = 0; l.forget(); if (old && old !== ws) this.kick(old, 'other_session'); }   // ต่อกลับ: ใช้ตัวละครเดิมในโลก ไม่สร้างใหม่
     else { const acc = this.acc.get(s.account)!; const c = this.room(acc.channel); if (!c) { this.kick(ws, 'full'); return null; } l = new Live(ws, acc, s, ip); acc.live = true; c.add(l); this.live.set(l.id, l); this.guilds.changed(this.guilds.members(l.id)); }
     l.markSent(); l.send({ t: 'welcome', id: l.id, ch: { ...l.acc.ch, x: l.p.x, z: l.p.z }, at: l.ch.sim.now, channel: l.ch.id, channels: this.info(), testJob: this.cfg.testJob, market: this.market.mode }); l.send({ t: 'party', p: this.partyState(l.id) }); l.send({ t: 'guild', g: this.guilds.state(l.id) }); return l;
   }
+  /** ลบตัวละครได้เมื่อไม่อยู่ในโลก ไม่มีของหรือเงินค้างในตลาด และไม่ทิ้งกิลด์ไว้โดยไม่มีหัวหน้า */
+  removable(id: string): string | null { if (this.live.has(id)) return 'in_game'; if (this.market.mine(id).length) return 'has_listings'; const g = this.guilds.state(id); return g && g.members.length > 1 && g.members.find(m => m.id === id)?.rank === 'leader' ? 'leader_leave' : null; }
+  removed(id: string) { this.guilds.act(id, { a: 'leave' }, () => undefined); }
   private room(want: number) { const ok = (c?: Channel) => c && c.live.size < this.cfg.perChannel ? c : undefined; return ok(this.channels[want - 1]) ?? [...this.channels].sort((a, b) => a.live.size - b.live.size).find(c => ok(c)); }
-  strike(l: Live, k: number, kind: string) { const out = l.strikes.add(k, Date.now()); if (kind !== 'SCHEMA' || out) this.db.audit({ at: Date.now(), actor: l.id, action: out ? 'KICK' : 'STRIKE', ip: l.ip, session: l.session.key.slice(0, 12), flag: kind }); if (out) { this.banned.set(l.id, Date.now() + 5 * 60_000); if (l.ws) this.kick(l.ws, 'cheat'); } }
+  strike(l: Live, k: number, kind: string) { const out = l.strikes.add(k, Date.now()); if (kind !== 'SCHEMA' || out) this.db.audit({ at: Date.now(), actor: l.id, action: out ? 'KICK' : 'STRIKE', ip: l.ip, session: l.session.key.slice(0, 12), flag: kind }); if (out) { this.banned.set(l.session.user, Date.now() + 5 * 60_000); if (l.ws) this.kick(l.ws, 'cheat'); } }
   private handle(l: Live, m: ClientMsg, now: number) {
     const res = (n: number, r: Result) => { l.dirty = true; l.flush(); l.send({ t: 'res', n, r }); };
     switch (m.t) {

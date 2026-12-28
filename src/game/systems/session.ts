@@ -1,4 +1,4 @@
-import type { Character, Cmd, Derived, GameEvent, Result } from '../types.ts';
+import type { CharLook, Character, Cmd, Derived, GameEvent, Result } from '../types.ts';
 import type { Grid } from '../world/collision.ts';
 import { GameSim, type PlayerEnt } from './simulation.ts';
 import { TEST, writeSave } from './storage.ts';
@@ -6,7 +6,7 @@ import { TEST, writeSave } from './storage.ts';
 export interface MobView { id: string; kind: string; x: number; z: number; dir: number; hp: number; maxHp: number; moving: boolean; dead: boolean; weak?: { until: number } | null; /** โดนสตันถึงเวลา */ stun?: number }
 export interface SelfView { id: string; ch: Character; d: Derived; x: number; z: number; dir: number; moving: boolean; dead: boolean; target: string | null; cds: Record<string, number>; buffs: Record<string, number> }
 /** ผู้เล่นคนอื่นที่อยู่ในระยะมองเห็น */
-export interface PlayerView { id: string; name: string; cls: string; lv: number; guild: string; x: number; z: number; dir: number; hp: number; moving: boolean; dead: boolean; drone: boolean }
+export interface PlayerView { id: string; name: string; cls: string; lv: number; guild: string; look?: CharLook; x: number; z: number; dir: number; hp: number; moving: boolean; dead: boolean; drone: boolean }
 /** ชั้นกลางระหว่างจอภาพกับตรรกะเกม: ออฟไลน์ = LocalSession, เฟส 3 จะเพิ่มตัวที่คุยกับเซิร์ฟเวอร์ */
 export interface Session {
   me: SelfView; now: number; grid: Grid; testJob: boolean; online: boolean; players(): Iterable<PlayerView>;

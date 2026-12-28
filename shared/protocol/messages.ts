@@ -1,5 +1,5 @@
-import type { BotConfig, Character, Cmd, GameEvent, Result } from '../../src/game/types.ts';
-export const PROTOCOL_V = 2;
+import type { BotConfig, CharLook, Character, Cmd, GameEvent, Result } from '../../src/game/types.ts';
+export const PROTOCOL_V = 3;
 export const SNAP_MS = 100, MOVE_MS = 50, AOI = 46, MAX_REMOTE = 40, MAX_MSG_BYTES = 8192, MAX_MOVES = 60;
 export type ChatScope = 'zone' | 'global' | 'party' | 'guild';
 export type Rank = 'leader' | 'officer' | 'member';
@@ -28,7 +28,7 @@ export interface SelfRow { x: number; z: number; hp: number; sp: number; tp: num
 export interface Snap {
   t: 'snap'; at: number; a: number; me: SelfRow; p?: PlayerRow[]; m?: MobRow[]; g?: string[];
   /** ข้อมูลที่แทบไม่เปลี่ยน ส่งครั้งแรกที่เห็นหรือเมื่อเปลี่ยน */
-  pm?: Record<string, [name: string, cls: string, lv: number, guild: string]>; mm?: Record<string, [kind: string, maxHp: number]>;
+  pm?: Record<string, [name: string, cls: string, lv: number, guild: string, look?: CharLook]>; mm?: Record<string, [kind: string, maxHp: number]>;
   b?: Record<string, number>; c?: Record<string, number>; ev?: GameEvent[];
 }
 export type ServerMsg =

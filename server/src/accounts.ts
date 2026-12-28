@@ -1,20 +1,18 @@
-import { createHash, randomBytes } from 'node:crypto';
-import { cleanName, isProfane } from '../../shared/protocol/chat.ts';
+import { randomBytes } from 'node:crypto';
+import { SLOTS_MAX, checkCharName, checkLook, checkStarter, type CharSummary } from '../../shared/protocol/account.ts';
+import { hash } from './auth.ts';
 import { migrate, newCharacter } from '../../src/game/systems/character.ts';
-import type { Character } from '../../src/game/types.ts';
+import type { Character, Result } from '../../src/game/types.ts';
 import type { Db } from './db.ts';
-export const hash = (s: string) => createHash('sha256').update(s).digest('base64url');
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);   // ตัดวันตามเวลาไทย
 export interface Account { id: string; ch: Character; channel: number; day: string; dayCoin: number; live: boolean; used: number }
-export interface Session { account: string; key: string; exp: number }
-/** ผู้ให้บริการล็อกอิน: คืนรหัสผู้ใช้ที่ตรวจแล้ว เพิ่ม Google/Apple ได้โดยตรวจ ID token ที่นี่ */
-export type Verifier = (credential: string) => Promise<string | null>;
-/** เจ้าของข้อมูลตัวละครทุกตัวในหน่วยความจำ: หนึ่งบัญชีมี Character แค่ก้อนเดียวเสมอ */
+/** สิทธิ์เข้าเล่นของตัวละครหนึ่งตัว (อยู่ในหน่วยความจำ) user = เจ้าของ */
+export interface Session { account: string; user: string; key: string; exp: number }
+/** เจ้าของข้อมูลตัวละครทุกตัวในหน่วยความจำ: หนึ่ง character_id มีแค่ก้อนเดียวเสมอ */
 export class Accounts {
-  private cache = new Map<string, Account>(); private sessions = new Map<string, Session>(); private byAccount = new Map<string, string>(); private db: Db; private ttl: number;
-  /** มีการล็อกอินใหม่ของบัญชีเดิม -> ตัดตัวเก่า */
+  private cache = new Map<string, Account>(); private sessions = new Map<string, Session>(); private byUser = new Map<string, string>(); private db: Db; private ttl: number;
+  /** เข้าเล่นใหม่จากเจ้าของเดิม -> ตัดตัวเก่า */
   onReplaced: (account: string) => void = () => {};
-  verifiers: Record<string, Verifier> = { device: async c => /^[\w-]{32,100}$/.test(c) ? hash(c) : null };
   constructor(db: Db, ttl: number) { this.db = db; this.ttl = ttl; }
   get(id: string): Account | null {
     const a = this.cache.get(id); if (a) { a.used = Date.now(); return a; } const r = this.db.account(id); if (!r) return null;
@@ -25,15 +23,18 @@ export class Accounts {
   saveLive() { this.db.tx(() => { for (const a of this.cache.values()) if (a.live) this.save(a); }); }
   /** ปล่อยตัวละครที่ออฟไลน์นานแล้วออกจากหน่วยความจำ (ทุกคำสั่งของคนออฟไลน์บันทึกทันทีอยู่แล้ว) */
   evict() { const old = Date.now() - 60_000; for (const [k, a] of this.cache) if (!a.live && a.used < old) this.cache.delete(k); for (const [k, s] of this.sessions) if (s.exp < Date.now()) this.drop(k); }
-  private drop(key: string) { const s = this.sessions.get(key); this.sessions.delete(key); if (s && this.byAccount.get(s.account) === key) this.byAccount.delete(s.account); }
-  async login(provider: string, credential: string, wanted: string): Promise<{ ok: true; token: string; account: Account; created: boolean } | { ok: false; err: string }> {
-    const v = Object.hasOwn(this.verifiers, provider) ? this.verifiers[provider] : undefined; if (!v) return { ok: false, err: 'provider' }; const subject = await v(credential); if (!subject) return { ok: false, err: 'credential' };
-    let id = this.db.findIdentity(provider, subject), created = false;
-    if (!id) { const ch = newCharacter(this.freeName(wanted)); ch.id = randomBytes(9).toString('base64url'); this.db.createAccount(ch, provider, subject); id = ch.id; created = true; }
-    const account = this.get(id)!, token = randomBytes(32).toString('base64url'), key = hash(token), old = this.byAccount.get(id); if (old) { this.drop(old); this.onReplaced(id); }
-    this.sessions.set(key, { account: id, key, exp: Date.now() + this.ttl }); this.byAccount.set(id, key); return { ok: true, token, account, created };
+  private drop(key: string) { const s = this.sessions.get(key); this.sessions.delete(key); if (s && this.byUser.get(s.user) === key) this.byUser.delete(s.user); }
+  list(user: string): CharSummary[] { return this.db.characters(user).map(id => { const { name, cls, lv, jobLv, coin, look } = this.get(id)!.ch; return { id, name, cls, lv, jobLv, coin, look }; }); }
+  create(user: string, b: Record<string, unknown>): Result {
+    const n = checkCharName(b.name); if ('err' in n) return { ok: false, err: n.err }; if (!checkStarter(b.cls)) return { ok: false, err: 'bad_input' }; const look = checkLook(b.look); if (!look) return { ok: false, err: 'bad_input' };
+    if (this.db.characters(user).length >= SLOTS_MAX) return { ok: false, err: 'slots_full' }; if (this.db.nameTaken(n.name)) return { ok: false, err: 'name_taken' }; const ch = newCharacter(n.name, b.cls, look); ch.id = randomBytes(9).toString('base64url'); this.db.createCharacter(ch, user); return { ok: true, id: ch.id };
   }
-  private freeName(w: string) { let n = cleanName(w); if ([...n].length < 2 || isProfane(n)) n = 'นักเรียน'; if (!this.db.nameTaken(n)) return n; for (let i = 0; i < 200; i++) { const k = [...n].slice(0, 9).join('') + (10 + Math.floor(Math.random() * (i < 50 ? 990 : 99_990))); if (!this.db.nameTaken(k)) return k; } return 'P' + randomBytes(6).toString('hex'); }
+  owns(user: string, id: string) { return this.db.owner(id) === user; }
+  /** หนึ่งเจ้าของเล่นได้ทีละตัว: เข้าเล่นใหม่จะตัดหน้าจอเก่าและยกเลิก token เก่าเสมอ */
+  play(user: string, id: string) { this.revoke(user); const token = randomBytes(32).toString('base64url'), key = hash(token); this.sessions.set(key, { account: id, user, key, exp: Date.now() + this.ttl }); this.byUser.set(user, key); return token; }
+  /** ยกเลิกสิทธิ์เข้าเล่นของเจ้าของ (ระบุตัวละครได้) */
+  revoke(user: string, only?: string) { const old = this.byUser.get(user), s = old && this.sessions.get(old); if (s && (!only || s.account === only)) { this.drop(old!); this.onReplaced(s.account); } }
+  forget(id: string) { this.cache.delete(id); }
   session(token: string): Session | null { const s = this.sessions.get(hash(token)); if (!s) return null; if (s.exp < Date.now()) { this.drop(s.key); return null; } return s; }
   touch(s: Session) { s.exp = Date.now() + this.ttl; }
   roll(a: Account) { const d = today(); if (a.day !== d) { a.day = d; a.dayCoin = 0; } }

@@ -1,11 +1,11 @@
-import { CLASSES, ITEMS, REFINE, SKILLS, WORLD } from '../data/index.ts';
-import { SLOTS, STAT_KEYS, type BotConfig, type Character, type Item, type Slot } from '../types.ts';
+import { CLASSES, ITEMS, LOOKS, REFINE, SKILLS, WORLD } from '../data/index.ts';
+import { SLOTS, STAT_KEYS, type BotConfig, type CharLook, type Character, type Item, type Slot } from '../types.ts';
 import { fillBar } from './classSystem.ts';
 import { OPT_RANGE, makeItem, newUid, stackable } from './inventory.ts';
 export const SAVE_V = 2;
 export const defaultBot = (): BotConfig => ({ radius: 18, hpPct: 45, spPct: 20, order: [0, 1, 2], useSkill: [true, true, true] });
-export function newCharacter(name: string): Character {
-  const c: Character = { v: SAVE_V, id: newUid(), name, cls: 'novice', lv: 1, exp: 0, jobLv: 1, jobExp: 0, pts: 4, stats: { str: 3, agi: 3, vit: 3, dex: 3, int: 3, luk: 3 }, hp: 9999, sp: 9999, coin: 100,
+export function newCharacter(name: string, cls = 'novice', look?: CharLook): Character {
+  const c: Character = { v: SAVE_V, id: newUid(), name, cls, ...(look ? { look } : {}), lv: 1, exp: 0, jobLv: 1, jobExp: 0, pts: 4, stats: { str: 3, agi: 3, vit: 3, dex: 3, int: 3, luk: 3 }, hp: 9999, sp: 9999, coin: 100,
     inv: [makeItem('potion_s', 10)], storage: [], equip: { weapon: makeItem('wood_ruler') }, bar: [null, null, null], x: WORLD.spawn[0], z: WORLD.spawn[1], bot: defaultBot() };
   fillBar(c); return c;
 }
@@ -30,6 +30,7 @@ function repair(s: Raw, lost: string[]): Character {
   const c = { ...s, id: typeof s.id === 'string' && s.id ? s.id : d.id, cls, lv: int('lv', 1, 1, 999), exp: int('exp', 0, 0), jobLv: int('jobLv', 1, 1, 999), jobExp: int('jobExp', 0, 0), pts: int('pts', 0, 0), coin: int('coin', 0, 0), hp: num(s.hp, 1, 0), sp: num(s.sp, 0, 0), x: num(s.x, d.x, -1e4, 1e4), z: num(s.z, d.z, -1e4, 1e4), inv, storage, equip,
     stats: Object.fromEntries(STAT_KEYS.map(k => [k, Math.floor(num(s.stats?.[k], d.stats[k], 1))])), bar: Array.isArray(s.bar) && s.bar.length === 3 ? s.bar.map((q: unknown) => typeof q === 'string' && Object.hasOwn(SKILLS, q) ? q : null) : [null, null, null],
     bot: { radius: num(b.radius, d.bot.radius, 1), hpPct: num(b.hpPct, d.bot.hpPct, 0), spPct: num(b.spPct, d.bot.spPct, 0), order: Array.isArray(b.order) && b.order.length === 3 ? b.order : d.bot.order, useSkill: Array.isArray(b.useSkill) && b.useSkill.length === 3 ? b.useSkill : d.bot.useSkill } } as unknown as Character;
+  if (s.look && typeof s.look === 'object') c.look = Object.fromEntries(Object.keys(LOOKS).map(k => [k, Math.floor(num(s.look[k], 0, 0, LOOKS[k as keyof CharLook].length - 1))])) as unknown as CharLook; else delete c.look;
   if (c.bar.every(q => !q)) fillBar(c); return c;
 }
 export function migrate(raw: unknown, lost: string[] = []): Character | null {

@@ -10,7 +10,6 @@ const BUDGET_HR = 30_000, BUDGET_MAX = 300_000;
 type Kv = { getItem(k: string): string | null; setItem(k: string, v: string): unknown; removeItem?(k: string): void };
 interface Store { v: 1; listings: Listing[]; tick: number; budget: number; done: Record<string, Result> }
 const NAMES = ['พี่มอส ม.6', 'น้องพลอย', 'กัปตันบอล', 'เด็กแล็บ', 'MintSKP', 'ครัวป้านก', 'Beam_4/5', 'ห้องดนตรี', 'NongTech', 'เจ๊สหกรณ์'];
-export const clearMarket = () => local.removeItem(KEY);
 /** ตลาดจำลองในเครื่อง: NPC ตั้งขายของ และทยอยมาซื้อของผู้เล่นเมื่อราคาสมเหตุสมผล */
 export class LocalMarketplace implements MarketplaceService {
   readonly online = false; private s: Store; private ch: Character; private fee: () => number; private save: () => void; private rng: () => number; private now: () => number; private kv: Kv;

@@ -39,7 +39,7 @@ export class Channel {
   }
   snapshot() {
     const now = this.sim.now; this.last = now; const ps = [...this.live.values()], pr = new Map<string, [string, PlayerRow, string]>();
-    for (const q of ps) { const p = q.p, row: PlayerRow = [q.id, r2(p.x), r2(p.z), r2(p.dir), r2(p.ch.hp / p.d.maxHp), (p.moving ? F_MOVING : 0) | (p.dead ? F_DEAD : 0) | ((p.buffs.tech_drone ?? 0) > now ? F_DRONE : 0)]; pr.set(q.id, [JSON.stringify(row), row, JSON.stringify([p.ch.name, p.ch.cls, p.ch.lv, this.guildOf(q.id)])]); }
+    for (const q of ps) { const p = q.p, row: PlayerRow = [q.id, r2(p.x), r2(p.z), r2(p.dir), r2(p.ch.hp / p.d.maxHp), (p.moving ? F_MOVING : 0) | (p.dead ? F_DEAD : 0) | ((p.buffs.tech_drone ?? 0) > now ? F_DRONE : 0)]; pr.set(q.id, [JSON.stringify(row), row, JSON.stringify([p.ch.name, p.ch.cls, p.ch.lv, this.guildOf(q.id), p.ch.look])]); }
     const mr = [...this.sim.mobs.values()].map(m => { const row: MobRow = [m.id, r2(m.x), r2(m.z), r2(m.dir), Math.ceil(m.hp), (m.moving ? F_MOVING : 0) | (m.state === 'dead' ? F_DEAD : 0) | (m.weak && m.weak.until > now ? F_WEAK : 0) | (m.stun > now ? F_STUN : 0)]; return [m, JSON.stringify(row), row] as const; });
     for (const l of ps) {
       if (!l.ws) { l.ev = []; continue; } if (l.ws.bufferedAmount > 200_000) { this.slow++; continue; }   // เน็ตช้า: ข้ามภาพนี้ไป ภาพถัดไปแทนกันได้

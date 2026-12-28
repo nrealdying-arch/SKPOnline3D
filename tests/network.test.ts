@@ -45,7 +45,7 @@ describe('NetSession', () => {
   const start = async () => {
     const { NetSession } = await import('../src/game/network/netSession.ts');
     const tr = new Fake(), s = new NetSession(grid, { token: 'x', login: async () => {} } as never, tr);
-    await s.start('t');
+    await s.start();
     return { s, tr };
   };
   const snap = (a: number, x: number, z: number, tp = 0): Snap => ({ t: 'snap', at: 10, a, me: { x, z, hp: 50, sp: 5, tp, tg: null, dead: false } });

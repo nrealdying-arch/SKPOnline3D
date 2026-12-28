@@ -13,7 +13,7 @@ export class ConnectionBanner {
   otherTab() { this.show('bad', t('cn_tab'), [t('cn_here'), () => location.reload()]); }
   noSave() { this.show('bad', t('cn_nosave'), [t('cn_ok'), () => this.hide()]); }
   bind(s: NetSession, playOffline: () => void) {
-    const draw = () => { if (s.status === 'online') return this.hide(); if (s.status === 'reconnecting') return this.show('wait', `${t(s.why === 'restart' ? 'cn_restart' : 'cn_lost')}${s.retry.attempt > 1 ? ` (${s.retry.attempt})` : ''}`, [t('cn_retry'), () => void s.retry.now()], ...(s.retry.attempt > 2 ? [[t('cn_playoff'), playOffline] as [string, () => void]] : [])); this.show('bad', t('kick_' + s.why), [t(s.why === 'other_session' ? 'cn_here' : 'cn_reload'), () => location.reload()], [t('cn_playoff'), playOffline]); };
+    const draw = () => { if (s.status === 'online') return this.hide(); if (s.status === 'reconnecting') return this.show('wait', `${t(s.why === 'restart' ? 'cn_restart' : 'cn_lost')}${s.retry.attempt > 1 ? ` (${s.retry.attempt})` : ''}`, [t('cn_retry'), () => void s.retry.now()], ...(s.retry.attempt > 2 ? [[t('cn_playoff'), playOffline] as [string, () => void]] : [])); this.show('bad', t('kick_' + s.why), [t(s.why === 'other_session' ? 'cn_here' : s.why === 'auth' ? 'au_login' : 'cn_reload'), () => location.reload()], [t('cn_playoff'), playOffline]); };
     s.onStatus = draw; draw();
   }
 }

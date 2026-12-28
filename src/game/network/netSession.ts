@@ -4,7 +4,7 @@ import type { MobView, PlayerView, SelfView, Session } from '../systems/session.
 import { derive } from '../systems/stats.ts';
 import type { Character, Cmd, GameEvent, Mods, Result } from '../types.ts';
 import type { Grid } from '../world/collision.ts';
-import type { Auth } from './auth.ts';
+import { Refused, type Auth } from './auth.ts';
 import { SnapshotInterpolator } from './interpolator.ts';
 import { ReconnectManager } from './reconnect.ts';
 import type { TransportAdapter } from './transport.ts';
@@ -18,10 +18,10 @@ export class NetSession implements Session {
   private seq = 0; private pend: { s: number; m: Move }[] = []; private out: Move[] = []; private outFrom = 0; private outAt = 0; private carry = 0; private mx = 0; private mz = 0; private px = 0; private pz = 0; private ex = 0; private ez = 0; private tp = 0; private heard = 0; private tgHold = 0; private welcome: ((ok: boolean) => void) | null = null;
   constructor(grid: Grid, auth: Auth, tr: TransportAdapter) {
     this.grid = grid; this.auth = auth; this.tr = tr; tr.onMessage = m => this.on(m); tr.onClose = () => this.lost();
-    this.retry = new ReconnectManager(async () => { this.onStatus(); if (this.why === 'auth') await this.auth.login(); return this.open(); });
+    this.retry = new ReconnectManager(async () => { this.onStatus(); if (this.why === 'auth') try { await this.auth.renew(); } catch (e) { if (e instanceof Refused) { this.stop('auth'); return false; } throw e; } return this.open(); });
   }
   /** เข้าเกมครั้งแรก: โยน error ถ้าต่อไม่ได้ เพื่อให้หน้าเว็บสลับไปโหมดออฟไลน์ */
-  async start(name: string) { await this.auth.login(name); if (!await this.open()) { this.retry.stop(); this.tr.close(); throw new Error(this.why || 'connect'); } }
+  async start() { if (!await this.open()) { this.retry.stop(); this.tr.close(); throw new Error(this.why || 'connect'); } }
   private async open() {
     await this.tr.connect(); const ok = new Promise<boolean>(r => { this.welcome = r; setTimeout(() => r(false), 6000); }); this.tr.send({ t: 'hello', v: PROTOCOL_V, token: this.auth.token }); const good = await ok; this.welcome = null; if (!good) this.tr.close(); return good;
   }
@@ -53,7 +53,7 @@ export class NetSession implements Session {
     // แก้ตำแหน่งตามเซิร์ฟเวอร์ แล้วเล่นคำสั่งที่เซิร์ฟเวอร์ยังไม่ได้รับซ้ำ
     this.pend = this.pend.filter(q => q.s > m.a); const jump = m.me.tp !== this.tp || me.dead; this.tp = m.me.tp; if (jump) { this.pend = []; this.out = []; }
     const p = { x: m.me.x, z: m.me.z }; for (const q of this.pend) this.walk(p, q.m); const ox = this.px + this.ex, oz = this.pz + this.ez; this.px = p.x; this.pz = p.z; this.ex = ox - p.x; this.ez = oz - p.z; if (jump || Math.hypot(this.ex, this.ez) > 3) this.ex = this.ez = 0;
-    for (const [id, [name, cls, lv, guild]] of Object.entries(m.pm ?? {})) { const o = this.ppl.get(id); if (o) Object.assign(o, { name, cls, lv, guild }); else this.ppl.set(id, { id, name, cls, lv, guild, x: 0, z: 0, dir: 0, hp: 1, moving: false, dead: false, drone: false }); }
+    for (const [id, [name, cls, lv, guild, look]] of Object.entries(m.pm ?? {})) { const o = this.ppl.get(id); if (o) Object.assign(o, { name, cls, lv, guild, look }); else this.ppl.set(id, { id, name, cls, lv, guild, look, x: 0, z: 0, dir: 0, hp: 1, moving: false, dead: false, drone: false }); }
     for (const [id, x, z, dir, hp, f] of m.p ?? []) { const o = this.ppl.get(id); if (!o) continue; o.hp = hp; o.moving = !!(f & F_MOVING); o.dead = !!(f & F_DEAD); o.drone = !!(f & F_DRONE); this.ip.push(id, m.at, { x, z, dir }); }
     for (const [id, [kind, maxHp]] of Object.entries(m.mm ?? {})) this.ents.set(id, { id, kind, maxHp, x: 0, z: 0, dir: 0, hp: maxHp, moving: false, dead: false, weak: null });
     for (const [id, x, z, dir, hp, f] of m.m ?? []) { const o = this.ents.get(id); if (!o) continue; const back = o.dead && !(f & F_DEAD); o.hp = hp; o.moving = !!(f & F_MOVING); o.dead = !!(f & F_DEAD); o.weak = f & F_WEAK ? { until: this.now + 1 } : null; o.stun = f & F_STUN ? this.now + 1 : 0; this.ip.push(id, m.at, { x, z, dir }, back); }

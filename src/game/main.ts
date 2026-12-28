@@ -13,9 +13,9 @@ import { makeNpcs } from './entities/npc.ts';
 import { Human, classLook } from './entities/player.ts';
 import { JOB_REQ } from './systems/classSystem.ts';
 import { AutoBot } from './systems/autoBot.ts';
-import { LocalMarketplace, clearMarket } from './services/marketplaceService.ts';
+import { LocalMarketplace } from './services/marketplaceService.ts';
 import { LocalSession, type Session } from './systems/session.ts';
-import { TAB_KEY, TEST, claimTab, clearSave, loadSave, newCharacter, ownsTab } from './systems/storage.ts';
+import { TAB_KEY, TEST, claimTab, loadSave, ownsTab, useSlot } from './systems/storage.ts';
 import type { Cmd, GameEvent } from './types.ts';
 import { BagPanel } from './ui/bagPanel.ts';
 import { BotPanel } from './ui/botPanel.ts';
@@ -27,10 +27,12 @@ import { ConnectionBanner } from './ui/connectionBanner.ts';
 import { GuildModal } from './ui/guildModal.ts';
 import { PartyHud, PartyPanel, inviteCard } from './ui/partyPanel.ts';
 import { Crowd } from './entities/crowd.ts';
-import { Auth, WS_URL, hasDevice, onlineConfigured } from './network/auth.ts';
+import { LobbyStage } from './entities/lobbyStage.ts';
+import { WS_URL, onlineConfigured, type Auth } from './network/auth.ts';
 import { NetSession } from './network/netSession.ts';
 import { WebSocketTransport } from './network/transport.ts';
 import { NetworkMarketplace } from './services/networkMarketplace.ts';
+import { AUTO, Lobby, OFFLINE, remember } from './ui/lobby.ts';
 import { Hud } from './ui/hud.ts';
 import { L, errText, fmt, t } from './ui/i18n.ts';
 import { itemName } from './ui/itemView.ts';
@@ -57,23 +59,25 @@ function setup() {
 }
 const resize = () => { const w = innerWidth, h = innerHeight; engine.renderer.setSize(w, h, false); cam.resize(w, h); over.resize(w, h); };
 
-const OFFLINE = 'skp-online-offline';
-async function connect(name: string) { const s = new NetSession(campus.grid, new Auth(), new WebSocketTransport(WS_URL)); await s.start(name); return s; }
+async function connect(auth: Auth, id: string) { if (!auth.token) await auth.play(id); const s = new NetSession(campus.grid, auth, new WebSocketTransport(WS_URL)); await s.start(); return s; }
 async function boot() {
   Object.assign(window, { __skpBoot: true }); if (location.search.startsWith('?r=')) history.replaceState(null, '', location.pathname);
   const bar = (k: number) => bootScreen.bar(k), slow = (n: number, of: number) => bootScreen.say(`${t('bs_slow')} (${n}/${of})`);
   try {
     bootScreen.say(t('bs_map')); bar(0.02); setup(); await campus.init(bar, slow); bootScreen.say(t('bs_near'));
-    const old = loadSave(), wantOnline = onlineConfigured && !TEST && session.getItem(OFFLINE) !== '1'; let name = ''; await campus.preload(old?.x ?? WORLD.spawn[0], old?.z ?? WORLD.spawn[1], bar, slow);
-    if (wantOnline) { if (!hasDevice()) name = await bootScreen.ask(); bootScreen.say(t('cn_connecting')); try { const s = await connect(name); await campus.preload(s.me.x, s.me.z, bar, slow); return play(s); } catch (e) { if (e instanceof BootError) throw e; console.warn('online unavailable', e); } }
-    const ch = old ?? newCharacter(name || await bootScreen.ask()); if (TEST && !old) Object.assign(ch, { lv: 20, jobLv: 10, pts: 80, coin: 20_000 }); claimTab(); play(new LocalSession(campus.grid, ch));
+    await campus.preload(WORLD.spawn[0], WORLD.spawn[1], bar, slow); bootScreen.say(t('cn_connecting'));
+    for (let note = ''; ;) {
+      const c = await new Lobby(new LobbyStage(engine, campus, blobs)).run(() => bootScreen.done(), note); bootScreen.show(); bootScreen.say(t('bs_near')); remember(c);
+      if (c.kind === 'net') { try { const s = await connect(c.auth, c.id); await campus.preload(s.me.x, s.me.z, bar, slow); return play(s); } catch (e) { if (e instanceof BootError) throw e; console.warn('could not enter', e); const k = 'kick_' + (e as Error).message; note = t(k) === k ? errText('net') : t(k); session.removeItem(AUTO); continue; } }
+      useSlot(c.slot); const ch = loadSave(); if (!ch) { session.removeItem(AUTO); continue; } claimTab(); await campus.preload(ch.x, ch.z, bar, slow); return play(new LocalSession(campus.grid, ch));
+    }
   } catch (e) { bootScreen.fail(e); }
 }
 
 function play(s: Session) {
-  bootScreen.done(); $('hud').hidden = false; saveNow = () => s.save(); const net = s instanceof NetSession ? s : null, goOffline = () => { session.setItem(OFFLINE, '1'); location.reload(); };
+  bootScreen.done(); $('hud').hidden = false; saveNow = () => s.save(); const net = s instanceof NetSession ? s : null, goOffline = () => { session.setItem(OFFLINE, '1'); location.reload(); }, lobby = () => { s.save(); session.removeItem(AUTO); location.reload(); };
   const crowd = new Crowd(engine.scene), others = new Map<string, Human>();
-  let look = s.me.ch.cls; const me = new Human(classLook(look)), fx = new ShotFx(engine.scene), npcs = makeNpcs(), bot = new AutoBot(), actors = new Map<string, MobActor>(); engine.scene.add(me.root, ...npcs.map(n => n.h.root));
+  let look = s.me.ch.cls; const me = new Human(classLook(look, s.me.ch.look)), fx = new ShotFx(engine.scene), npcs = makeNpcs(), bot = new AutoBot(), actors = new Map<string, MobActor>(); engine.scene.add(me.root, ...npcs.map(n => n.h.root));
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.78, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff3d74', transparent: true, opacity: 0.85, depthWrite: false })); const mark = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.36, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false })); const burst = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, depthWrite: false })); burst.visible = mark.visible = ring.visible = false; engine.scene.add(ring, mark, burst); let burstR = 0;
   // ---------- การเดิน: ปุ่ม/จอย > เส้นทางที่คลิก > บอท/ไล่เป้าหมาย ----------
   let path: { x: number; z: number }[] = [], pathFor: { x: number; z: number } | null = null, follow: { id: string; range: number } | null = null, repath = 0, pendingNpc: string | null = null, idle = 0;
@@ -89,7 +93,7 @@ function play(s: Session) {
   const status = new StatusWindow(ui), bag = new BagPanel(ui), botP = new BotPanel(ui), shop = new ShopPanel(ui), cls = new ClassModal(ui), refineW = new RefineModal(ui), fusionW = new FusionModal(ui), storageW = new StorageModal(ui), marketW = new MarketplaceModal(ui, net ? new NetworkMarketplace(net) : new LocalMarketplace(s.me.ch, () => s.me.d.feeCut, () => s.save()));
   const npcWin: Record<string, Panel> = { shop, smith: refineW, class: cls, storage: storageW, fusion: fusionW, market: marketW };
   let perf = local.getItem('skp-online-perf') === '1'; const setPerf = (v: boolean) => { perf = v; local.setItem('skp-online-perf', v ? '1' : '0'); hud.perf.hidden = !v; };
-  const settings = new SettingsPanel(ui, { perf: () => perf, setPerf, relabel: () => build(), goOffline, reset: () => { s.save = saveNow = () => {}; clearSave(); clearMarket(); location.reload(); } });
+  const settings = new SettingsPanel(ui, { perf: () => perf, setPerf, relabel: () => build(), goOffline, lobby, logout: net?.auth.email ? () => void net.auth.logout().then(lobby) : null, get who() { return net ? net.auth.email ? `✉️ ${net.auth.email} · ${t('server_save')}` : `👤 ${t('au_is_guest')} · ${t('server_save')}` : t('guest'); } });
   const menu = [{ icon: '📊', key: 'C', label: 'status', panel: status as Panel, badge: () => s.me.ch.pts }, { icon: '🎒', key: 'I', label: 'bag', panel: bag as Panel }, { icon: '🎓', key: 'K', label: 'class', panel: cls as Panel, badge: () => s.me.ch.cls === 'novice' && s.me.ch.jobLv >= JOB_REQ ? 1 : 0 }, { icon: '🤖', key: 'B', label: 'bot', panel: botP as Panel }, { icon: '⚙️', key: 'O', label: 'settings', panel: settings as Panel }];
   const partyW = net && new PartyPanel(ui, net), guildW = net && new GuildModal(ui, net); if (partyW && guildW) menu.splice(3, 0, { icon: '👥', key: 'V', label: 'players', panel: partyW }, { icon: '🛡️', key: 'G', label: 'guild', panel: guildW });
   let chat: ChatBox | null = null, partyHud: PartyHud | null = null;
@@ -142,10 +146,10 @@ function play(s: Session) {
   let slow = 0, wasDead = s.me.dead; const tags: Tag[] = [];
   engine.start((dt, now) => {
     steer(dt); for (const e of s.update(dt)) onEvent(e); if (wasDead && !s.me.dead) { path = []; follow = null; } wasDead = s.me.dead;
-    const p = s.me, y = campus.grid.height(p.x, p.z) || 0; me.place(p.x, y, p.z, p.dir, dt); me.update(dt, p.moving, p.dead); if (look !== p.ch.cls) me.setLook(classLook(look = p.ch.cls)); fx.update(dt, now, p.x, y, p.z, (p.buffs.tech_drone ?? 0) > s.now); cam.follow(p.x, y, p.z, dt); campus.update(p.x, y, p.z, cam.cam.position, dt);
+    const p = s.me, y = campus.grid.height(p.x, p.z) || 0; me.place(p.x, y, p.z, p.dir, dt); me.update(dt, p.moving, p.dead); if (look !== p.ch.cls) me.setLook(classLook(look = p.ch.cls, p.ch.look)); fx.update(dt, now, p.x, y, p.z, (p.buffs.tech_drone ?? 0) > s.now); cam.follow(p.x, y, p.z, dt); campus.update(p.x, y, p.z, cam.cam.position, dt);
     blobs.begin(); tags.length = 0; blobs.add(p.x, y, p.z, 0.55); tags.push({ x: p.x, y: y + 2.05, z: p.z, name: `Lv.${p.ch.lv} ${p.ch.name}`, color: '#ffd9e8', hp: p.ch.hp / p.d.maxHp, hpColor: '#4fd07a', w: 52 });
     for (const n of npcs) { const ny = campus.grid.height(n.def.x, n.def.z) || 0, near = Math.hypot(n.def.x - p.x, n.def.z - p.z) < 55; n.h.root.visible = near; if (!near) continue; n.update(ny, dt); blobs.add(n.def.x, ny, n.def.z, 0.55); tags.push({ x: n.def.x, y: ny + 2, z: n.def.z, name: L(n.def.name), sub: `${n.def.icon} ${L(n.def.role)}`, color: '#fff3c4' }); }
-    crowd.begin(); const here = new Set<string>(); for (const q of s.players()) { here.add(q.id); let o = others.get(q.id); if (!o) { others.set(q.id, o = new Human(classLook(q.cls))); o.root.rotation.y = q.dir; } const qy = campus.grid.height(q.x, q.z) || 0; o.place(q.x, qy, q.z, q.dir, dt); o.update(dt, q.moving, q.dead); crowd.add(o, q.cls); blobs.add(q.x, qy, q.z, 0.55); const mate = net?.party?.members.some(a => a.id === q.id); if (mate || Math.hypot(q.x - p.x, q.z - p.z) < 26) tags.push({ x: q.x, y: qy + 2.05, z: q.z, name: `Lv.${q.lv} ${q.name}`, sub: q.guild ? `‹${q.guild}›` : undefined, color: mate ? '#a8f0c0' : '#e4ecf7', hp: q.hp, hpColor: mate ? '#4fd07a' : '#8fc7a2', w: 44 }); } for (const k of others.keys()) if (!here.has(k)) others.delete(k); crowd.end();
+    crowd.begin(); const here = new Set<string>(); for (const q of s.players()) { here.add(q.id); let o = others.get(q.id); if (!o) { others.set(q.id, o = new Human(classLook(q.cls))); o.root.rotation.y = q.dir; } const qy = campus.grid.height(q.x, q.z) || 0; o.place(q.x, qy, q.z, q.dir, dt); o.update(dt, q.moving, q.dead); crowd.add(o, q.cls, q.look); blobs.add(q.x, qy, q.z, 0.55); const mate = net?.party?.members.some(a => a.id === q.id); if (mate || Math.hypot(q.x - p.x, q.z - p.z) < 26) tags.push({ x: q.x, y: qy + 2.05, z: q.z, name: `Lv.${q.lv} ${q.name}`, sub: q.guild ? `‹${q.guild}›` : undefined, color: mate ? '#a8f0c0' : '#e4ecf7', hp: q.hp, hpColor: mate ? '#4fd07a' : '#8fc7a2', w: 44 }); } for (const k of others.keys()) if (!here.has(k)) others.delete(k); crowd.end();
     for (const m of s.mobs()) { let a = actors.get(m.id); const near = Math.hypot(m.x - p.x, m.z - p.z) < 48; if (!near || (m.dead && !a)) { if (a) { engine.scene.remove(a.mesh); actors.delete(m.id); } continue; } if (!a) { actors.set(m.id, a = new MobActor(m)); engine.scene.add(a.mesh); } const my = campus.grid.height(a.x, a.z) || 0; a.update(m, my, dt); if (m.dead) { if (a.fade <= 0) { engine.scene.remove(a.mesh); actors.delete(m.id); } continue; } const d = MONSTERS[m.kind], sel = p.target === m.id; blobs.add(a.x, my, a.z, 0.62 * d.scale); if (sel || m.hp < m.maxHp || d.boss || Math.hypot(m.x - p.x, m.z - p.z) < 14) tags.push({ x: a.x, y: my + mobHeight(m.kind), z: a.z, name: `${(m.stun ?? 0) > s.now ? '💫 ' : ''}Lv.${d.lv} ${L(d.name)}`, color: d.lv > p.ch.lv + 5 ? '#ff9c9c' : '#ffffff', hp: m.hp / m.maxHp, w: d.boss ? 90 : 46, mark: sel }); if (sel) { ring.position.set(a.x, my + 0.05, a.z); ring.scale.setScalar(d.scale); } }
     blobs.end(); ring.visible = !!p.target && actors.has(p.target); ring.rotation.y = now * 2; const mm = mark.material as THREE.MeshBasicMaterial; if (mark.visible) { mm.opacity -= dt * 1.6; mark.scale.setScalar(1 + (1 - mm.opacity) * 0.8); if (mm.opacity <= 0) mark.visible = false; }
     if (burstR > 0) { burstR += dt * 10; burst.visible = burstR < 4; burst.position.set(p.x, y + 0.1, p.z); burst.scale.setScalar(burstR); (burst.material as THREE.MeshBasicMaterial).opacity = 1 - burstR / 4; if (burstR >= 4) burstR = 0; }
