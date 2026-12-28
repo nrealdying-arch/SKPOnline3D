@@ -1,7 +1,0 @@
-{
-  "tierup": {"kind":"tierup","icon":"⏫","name":{"th":"หลอมเลื่อน Tier","en":"Tier-up Fusion"},"desc":{"th":"อุปกรณ์ Tier เดียวกัน 3 ชิ้น → 1 ชิ้น Tier สูงขึ้น เลือกประเภทที่อยากได้ได้ ถ้าไม่สำเร็จได้คืน 1 ชิ้น","en":"3 gear of one tier → 1 of the next tier. Choose the slot. On failure one piece comes back"},"count":3,"coin":[150,500,1500,4500],"rate":[1,0.8,0.6,0.4]},
-  "reroll": {"kind":"reroll","icon":"🎲","name":{"th":"รีโรลออปชัน","en":"Reroll Options"},"desc":{"th":"สุ่ม Random Option ใหม่ ล็อกไว้ได้ 1 บรรทัด ใช้อุปกรณ์อีกชิ้นและหินลับดินสอเป็นวัตถุดิบ","en":"Reroll random options, keep one line. Uses another gear and Refine Stones"},"count":2,"coin":[100,250,600,1400,3000],"mats":{"refine_stone":2}},
-  "stone": {"kind":"craft","icon":"🪨","name":{"th":"ทำหินลับดินสอ","en":"Craft Refine Stone"},"desc":{"th":"รวมของดรอปทั่วไปเป็นหินตีบวก","en":"Turn common drops into a Refine Stone"},"mats":{"ink_drop":5,"paper_scrap":4},"coin":[30],"out":"refine_stone","qty":1},
-  "stone2": {"kind":"craft","icon":"🪨","name":{"th":"ทำหินลับดินสอ ×3","en":"Craft Refine Stone ×3"},"desc":{"th":"สูตรจากของดรอปโซนสูง","en":"From higher-zone drops"},"mats":{"meat_bit":4,"gear_bit":3},"coin":[90],"out":"refine_stone","qty":3},
-  "ticket": {"kind":"craft","icon":"🎫","name":{"th":"ออกใบประกันอุปกรณ์","en":"Craft Protection Ticket"},"desc":{"th":"กันอุปกรณ์แตกและลดระดับ 1 ครั้ง","en":"Prevents one break or downgrade"},"mats":{"crystal":3,"old_page":3,"refine_stone":2},"coin":[400],"out":"protect_ticket","qty":1}
-}

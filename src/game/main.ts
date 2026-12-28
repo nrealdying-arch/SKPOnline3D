@@ -4,14 +4,11 @@ import { IsoCamera } from './core/camera.ts';
 import { Engine } from './core/engine.ts';
 import { Input } from './core/input.ts';
 import { ITEMS, MONSTERS, WORLD } from './data/index.ts';
-import { ShotFx } from './entities/shotFx.ts';
 import { Overlay, type Tag } from './entities/floatingText.ts';
 import { MobActor, mobHeight } from './entities/monster.ts';
 import { makeNpcs } from './entities/npc.ts';
-import { Human, classLook } from './entities/player.ts';
-import { JOB_REQ } from './systems/classSystem.ts';
+import { Human } from './entities/player.ts';
 import { AutoBot } from './systems/autoBot.ts';
-import { LocalMarketplace, clearMarket } from './services/marketplaceService.ts';
 import { LocalSession, type Session } from './systems/session.ts';
 import { clearSave, loadSave, newCharacter } from './systems/storage.ts';
 import type { Cmd, GameEvent } from './types.ts';
@@ -24,12 +21,7 @@ import { L, errText, fmt, t } from './ui/i18n.ts';
 import { itemName } from './ui/itemView.ts';
 import { MiniMap } from './ui/minimap.ts';
 import { SettingsPanel } from './ui/settingsPanel.ts';
-import { ClassModal } from './ui/classModal.ts';
-import { FusionModal } from './ui/fusionModal.ts';
-import { MarketplaceModal } from './ui/marketplaceModal.ts';
-import { RefineModal } from './ui/refineModal.ts';
-import { StorageModal } from './ui/storageModal.ts';
-import { ShopPanel } from './ui/shopPanel.ts';
+import { ShopPanel, SmithPanel } from './ui/shopPanel.ts';
 import { StatusWindow } from './ui/statusWindow.ts';
 import { Campus } from './world/campusLoader.ts';
 import { zoneAt } from './world/zones.ts';
@@ -50,7 +42,7 @@ async function boot() {
 
 function play(s: Session) {
   $('boot').remove(); $('hud').hidden = false;
-  let look = s.me.ch.cls; const me = new Human(classLook(look)), fx = new ShotFx(engine.scene), npcs = makeNpcs(), bot = new AutoBot(), actors = new Map<string, MobActor>(); engine.scene.add(me.root, ...npcs.map(n => n.h.root));
+  const me = new Human(), npcs = makeNpcs(), bot = new AutoBot(), actors = new Map<string, MobActor>(); engine.scene.add(me.root, ...npcs.map(n => n.h.root));
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.78, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff3d74', transparent: true, opacity: 0.85, depthWrite: false })); const mark = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.36, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false })); const burst = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, depthWrite: false })); burst.visible = mark.visible = ring.visible = false; engine.scene.add(ring, mark, burst); let burstR = 0;
   // ---------- การเดิน: ปุ่ม/จอย > เส้นทางที่คลิก > บอท/ไล่เป้าหมาย ----------
   let path: { x: number; z: number }[] = [], pathFor: { x: number; z: number } | null = null, follow: { id: string; range: number } | null = null, repath = 0, pendingNpc: string | null = null, idle = 0;
@@ -61,13 +53,12 @@ function play(s: Session) {
   const ui: Ui = { s, root: $('hud'), toast: (m, k = '') => hud.toast(m, k), run: async (c: Cmd) => { const r = await s.cmd(c); if (!r.ok && !quiet.has(c.c)) hud.toast(errText(r.err), 'bad'); return r; } };
   const potion = () => { const c = s.me.ch, p = c.inv.filter(i => ITEMS[i.id].heal).sort((a, b) => ITEMS[a.id].heal! - ITEMS[b.id].heal!)[0]; void ui.run({ c: 'use', uid: p?.uid ?? '' }); };
   const nearNpc = () => npcs.find(n => Math.hypot(n.def.x - s.me.x, n.def.z - s.me.z) < 3.4);
-  const openNpc = (id: string) => (npcWin[id] ?? shop).show();
+  const openNpc = (id: string) => (id === 'shop' ? shop : smith).show();
   const hud = new Hud($('hud'), { bot: setBot, skill: i => void ui.run({ c: 'skill', slot: i }), potion, rotate: n => cam.rotate(n), talk: () => { const n = nearNpc(); if (n) openNpc(n.def.id); } });
-  const status = new StatusWindow(ui), bag = new BagPanel(ui), botP = new BotPanel(ui), shop = new ShopPanel(ui), cls = new ClassModal(ui), refineW = new RefineModal(ui), fusionW = new FusionModal(ui), storageW = new StorageModal(ui), marketW = new MarketplaceModal(ui, new LocalMarketplace(s.me.ch, () => s.me.d.feeCut, () => s.save()));
-  const npcWin: Record<string, Panel> = { shop, smith: refineW, class: cls, storage: storageW, fusion: fusionW, market: marketW };
+  const status = new StatusWindow(ui), bag = new BagPanel(ui), botP = new BotPanel(ui), shop = new ShopPanel(ui), smith = new SmithPanel(ui);
   let perf = localStorage.getItem('skp-online-perf') === '1'; const setPerf = (v: boolean) => { perf = v; localStorage.setItem('skp-online-perf', v ? '1' : '0'); hud.perf.hidden = !v; };
-  const settings = new SettingsPanel(ui, { perf: () => perf, setPerf, relabel: () => build(), reset: () => { s.save = () => {}; clearSave(); clearMarket(); location.reload(); } });
-  const menu = [{ icon: '📊', key: 'C', label: 'status', panel: status as Panel, badge: () => s.me.ch.pts }, { icon: '🎒', key: 'I', label: 'bag', panel: bag as Panel }, { icon: '🎓', key: 'K', label: 'class', panel: cls as Panel, badge: () => s.me.ch.cls === 'novice' && s.me.ch.jobLv >= JOB_REQ ? 1 : 0 }, { icon: '🤖', key: 'B', label: 'bot', panel: botP as Panel }, { icon: '⚙️', key: 'O', label: 'settings', panel: settings as Panel }];
+  const settings = new SettingsPanel(ui, { perf: () => perf, setPerf, relabel: () => build(), reset: () => { s.save = () => {}; clearSave(); location.reload(); } });
+  const menu = [{ icon: '📊', key: 'C', label: 'status', panel: status as Panel, badge: () => s.me.ch.pts }, { icon: '🎒', key: 'I', label: 'bag', panel: bag as Panel }, { icon: '🤖', key: 'B', label: 'bot', panel: botP as Panel }, { icon: '⚙️', key: 'O', label: 'settings', panel: settings as Panel }];
   const build = () => { hud.build(ui, menu); setPerf(perf); }; build();
   const input = new Input($('view'), hud.joy, hud.joy.firstElementChild as HTMLElement), map = new MiniMap(hud.map, campus.index.world);
   input.onZoom = k => cam.zoom(k);
@@ -97,7 +88,7 @@ function play(s: Session) {
     if (e.t === 'dmg' && e.on === 'm') { const a = actors.get(e.id); if (a) { a.flinch(); over.float(a.x, a.y + mobHeight(a.v.kind), a.z, e.miss ? t('miss') : fmt(e.n), e.miss ? 'miss' : e.crit ? 'crit' : 'hit'); } }
     else if (e.t === 'dmg' && mine) over.float(s.me.x, py(), s.me.z, e.miss ? t('dodge') : '-' + fmt(e.n), e.miss ? 'miss' : 'hurt');
     else if (!mine) return; else if (e.t === 'heal') over.float(s.me.x, py(), s.me.z, '+' + fmt(e.n), e.k === 'hp' ? 'heal' : 'sp');
-    else if (e.t === 'swing') me.swing(); else if (e.t === 'shot') { const a = actors.get(e.to); if (!e.drone) me.swing(); if (a) fx.shoot(e.drone ? fx.drone.position : { x: s.me.x, y: py() - 1.1, z: s.me.z }, a, e.drone ? 'drone' : s.me.ch.cls); } else if (e.t === 'cast') { me.whirl(); burstR = 0.01; }
+    else if (e.t === 'swing') me.swing(); else if (e.t === 'cast') { me.whirl(); burstR = 0.01; }
     else if (e.t === 'gain') { over.float(s.me.x, py() + 0.4, s.me.z, `+${fmt(e.exp)} EXP`, 'exp'); hud.line(`+${fmt(e.exp)} EXP${e.coin ? ` · +${fmt(e.coin)} 🪙` : ''}`); for (const i of e.items) hud.line(`${ITEMS[i.id].icon} ${itemName(i)}`); if (bag.open) bag.render(); }
     else if (e.t === 'level') { over.float(s.me.x, py() + 0.6, s.me.z, `${t('levelup')} ${e.lv}`, 'level'); burstR = 0.01; if (status.open) status.render(); }
     else if (e.t === 'dead') { path = []; follow = null; bot.stop(); for (const p of Panel.all) p.hide(); } else if (e.t === 'note') hud.toast(errText(e.key), 'bad');
@@ -106,7 +97,7 @@ function play(s: Session) {
   let slow = 0, wasDead = s.me.dead; const tags: Tag[] = [];
   engine.start((dt, now) => {
     steer(dt); for (const e of s.update(dt)) onEvent(e); if (wasDead && !s.me.dead) { path = []; follow = null; } wasDead = s.me.dead;
-    const p = s.me, y = campus.grid.height(p.x, p.z) || 0; me.place(p.x, y, p.z, p.dir, dt); me.update(dt, p.moving, p.dead); if (look !== p.ch.cls) me.setLook(classLook(look = p.ch.cls)); fx.update(dt, now, p.x, y, p.z, (p.buffs.tech_drone ?? 0) > s.now); cam.follow(p.x, y, p.z, dt); campus.update(p.x, y, p.z, cam.cam.position, dt);
+    const p = s.me, y = campus.grid.height(p.x, p.z) || 0; me.place(p.x, y, p.z, p.dir, dt); me.update(dt, p.moving, p.dead); cam.follow(p.x, y, p.z, dt); campus.update(p.x, y, p.z, cam.cam.position, dt);
     blobs.begin(); tags.length = 0; blobs.add(p.x, y, p.z, 0.55); tags.push({ x: p.x, y: y + 2.05, z: p.z, name: `Lv.${p.ch.lv} ${p.ch.name}`, color: '#ffd9e8', hp: p.ch.hp / p.d.maxHp, hpColor: '#4fd07a', w: 52 });
     for (const n of npcs) { const ny = campus.grid.height(n.def.x, n.def.z) || 0, near = Math.hypot(n.def.x - p.x, n.def.z - p.z) < 55; n.h.root.visible = near; if (!near) continue; n.update(ny, dt); blobs.add(n.def.x, ny, n.def.z, 0.55); tags.push({ x: n.def.x, y: ny + 2, z: n.def.z, name: L(n.def.name), sub: `${n.def.icon} ${L(n.def.role)}`, color: '#fff3c4' }); }
     for (const m of s.mobs()) { let a = actors.get(m.id); const near = Math.hypot(m.x - p.x, m.z - p.z) < 48; if (!near || (m.dead && !a)) { if (a) { engine.scene.remove(a.mesh); actors.delete(m.id); } continue; } if (!a) { actors.set(m.id, a = new MobActor(m)); engine.scene.add(a.mesh); } const my = campus.grid.height(a.x, a.z) || 0; a.update(m, my, dt); if (m.dead) { if (a.fade <= 0) { engine.scene.remove(a.mesh); actors.delete(m.id); } continue; } const d = MONSTERS[m.kind], sel = p.target === m.id; blobs.add(a.x, my, a.z, 0.62 * d.scale); if (sel || m.hp < m.maxHp || d.boss || Math.hypot(m.x - p.x, m.z - p.z) < 14) tags.push({ x: a.x, y: my + mobHeight(m.kind), z: a.z, name: `Lv.${d.lv} ${L(d.name)}`, color: d.lv > p.ch.lv + 5 ? '#ff9c9c' : '#ffffff', hp: m.hp / m.maxHp, w: d.boss ? 90 : 46, mark: sel }); if (sel) { ring.position.set(a.x, my + 0.05, a.z); ring.scale.setScalar(d.scale); } }

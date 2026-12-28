@@ -1,10 +1,7 @@
 import * as THREE from 'three';
-import { CLASSES } from '../data/index.ts';
 import { ACTOR_MAT, ball, box, build, cyl, type Part } from './mesh.ts';
-export interface Look { top: string; top2: string; hat: string; hair: string; bottom: string; tool: 'pen' | 'none' | 'broom' | 'basket' | 'gun' | 'bat' | 'mic' | 'pan' }
+export interface Look { top: string; top2: string; hat: string; hair: string; bottom: string; tool: 'pen' | 'none' | 'broom' | 'basket' }
 export const STUDENT: Look = { top: '#ff86b6', top2: '#59b9f2', hat: '#59b9f2', hair: '#3a2419', bottom: '#27406e', tool: 'pen' };
-/** ชุดตามสายอาชีพ */
-export const classLook = (cls: string): Look => ({ ...STUDENT, ...(CLASSES[cls] ?? CLASSES.novice).look } as Look);
 const cache = new Map<string, THREE.BufferGeometry[]>();
 function geos(l: Look) {
   const key = JSON.stringify(l); let g = cache.get(key); if (g) return g; const skin = '#f6cfa9';
@@ -13,10 +10,6 @@ function geos(l: Look) {
   const leg = build([[box(0.2, 0.3, 0.22), l.bottom, 0, -0.13, 0], [box(0.16, 0.16, 0.18), '#ffffff', 0, -0.33, 0], [box(0.21, 0.12, 0.32), '#2a2f3a', 0, -0.44, 0.04]]);
   const arm = (c: string, tool: boolean) => { const p: Part[] = [[box(0.16, 0.22, 0.2), c, 0, -0.08, 0], [box(0.13, 0.22, 0.15), skin, 0, -0.28, 0]];
     if (tool && l.tool === 'pen') p.push([cyl(0.05, 0.05, 0.8, 6), '#ffd23f', 0, -0.4, 0.32, Math.PI / 2], [new THREE.ConeGeometry(0.05, 0.16, 6), '#3a3a3a', 0, -0.4, 0.8, Math.PI / 2], [cyl(0.055, 0.055, 0.1, 6), '#ff6f9f', 0, -0.4, -0.12, Math.PI / 2]);
-    if (tool && l.tool === 'gun') p.push([box(0.12, 0.14, 0.6), '#dfe8f2', 0, -0.38, 0.28], [box(0.08, 0.2, 0.1), '#3a4a68', 0, -0.48, 0.08], [cyl(0.05, 0.07, 0.14, 6), '#35d0ff', 0, -0.36, 0.64, Math.PI / 2]);
-    if (tool && l.tool === 'bat') p.push([cyl(0.03, 0.035, 0.4, 6), '#22283a', 0, -0.4, 0.2, Math.PI / 2], [cyl(0.24, 0.24, 0.04, 10), '#ffd23f', 0, -0.4, 0.62], [cyl(0.19, 0.19, 0.05, 10), '#ffffff', 0, -0.4, 0.62]);
-    if (tool && l.tool === 'mic') p.push([cyl(0.04, 0.03, 0.34, 6), '#2c2c38', 0, -0.4, 0.2, Math.PI / 2], [ball(0.1, 1), '#c9ced8', 0, -0.4, 0.42]);
-    if (tool && l.tool === 'pan') p.push([cyl(0.03, 0.03, 0.4, 5), '#5b3a26', 0, -0.4, 0.2, Math.PI / 2], [cyl(0.27, 0.22, 0.08, 10), '#3a3f4c', 0, -0.4, 0.62]);
     if (tool && l.tool === 'broom') p.push([cyl(0.03, 0.03, 1.5, 5), '#a9743c', 0, -0.2, 0.12], [box(0.3, 0.3, 0.12), '#e4c26a', 0, -0.95 + 0.2, 0.12]);
     if (tool && l.tool === 'basket') p.push([box(0.4, 0.22, 0.3), '#c98d4b', 0, -0.45, 0.2]); return build(p); };
   g = [body, head, leg, arm(l.top, true), arm(l.top2, false)]; cache.set(key, g); return g;

@@ -1,87 +1,23 @@
 {
- "spawn": [
-  -9,
-  70
- ],
- "zones": [
-  { "id": "hub", "safe": true, "lv": [ 0, 0 ], "rect": [ -46, 44, 26, 81 ], "color": "#ff8fbd", "name": { "th": "ลานหน้าเสาธง (ปลอดภัย)", "en": "Flagpole Plaza (Safe)" }
-  },
-  { "id": "field", "lv": [ 1, 20 ], "rect": [ -34, -182, 97, 44 ], "color": "#7bd36b", "name": { "th": "สนามหญ้า", "en": "Grass Field" }
-  },
-  { "id": "canteen", "lv": [ 15, 25 ], "rect": [ -98, -126, -47, -30 ], "color": "#ffc861", "name": { "th": "โรงอาหาร", "en": "Canteen" }
-  },
-  { "id": "b1", "lv": [ 25, 35 ], "rect": [ -98, -30, 70, 158 ], "color": "#c8a27a", "name": { "th": "อาคารเฉลิมพระเกียรติ", "en": "Chaloem Phra Kiat Building" }
-  },
-  { "id": "b21", "lv": [ 35, 45 ], "rect": [ -110, -270, 97, -182 ], "color": "#d57a5a", "name": { "th": "อาคาร 21 และลานจอดรถ", "en": "Building 21 & Car Park" }
-  }
- ],
- "outside": {
-  "id": "outside",
-  "lv": [ 0, 0
+  "spawn": [-9, 70],
+  "zones": [
+    { "id": "hub", "safe": true, "lv": [0, 0], "rect": [-46, 44, 26, 81], "color": "#ff8fbd", "name": { "th": "ลานหน้าเสาธง (ปลอดภัย)", "en": "Flagpole Plaza (Safe)" } },
+    { "id": "field", "lv": [1, 20], "rect": [-34, -182, 97, 44], "color": "#7bd36b", "name": { "th": "สนามหญ้า", "en": "Grass Field" } },
+    { "id": "canteen", "lv": [15, 25], "rect": [-98, -126, -47, -30], "color": "#ffc861", "name": { "th": "โรงอาหาร", "en": "Canteen" } },
+    { "id": "b1", "lv": [25, 35], "rect": [-98, -30, 70, 136], "color": "#c8a27a", "name": { "th": "อาคารเฉลิมพระเกียรติ", "en": "Chaloem Phra Kiat Building" } },
+    { "id": "b21", "lv": [35, 45], "rect": [-110, -270, 97, -182], "color": "#d57a5a", "name": { "th": "อาคาร 21 และลานจอดรถ", "en": "Building 21 & Car Park" } }
   ],
-  "rect": [ -134, -270, 138, 246
+  "outside": { "id": "outside", "lv": [0, 0], "rect": [-134, -270, 138, 246], "color": "#9fb7c9", "name": { "th": "รอบโรงเรียน", "en": "School Outskirts" } },
+  "spawns": [
+    { "mob": "ink_slime", "n": 22, "rect": [-12, -8, 80, 38], "respawn": 7 },
+    { "mob": "exam_paper", "n": 18, "rect": [-12, -62, 80, -14], "respawn": 9 },
+    { "mob": "eraser_golem", "n": 15, "rect": [-12, -118, 80, -68], "respawn": 11 },
+    { "mob": "calc_bug", "n": 13, "rect": [-12, -170, 80, -124], "respawn": 13 },
+    { "mob": "homework_king", "n": 1, "rect": [25, -152, 50, -140], "respawn": 120 }
   ],
-  "color": "#9fb7c9",
-  "name": { "th": "รอบโรงเรียน", "en": "School Outskirts"
-  }
- },
- "spawns": [
-  { "mob": "ink_slime", "n": 22, "rect": [ -12, -8, 80, 38 ], "respawn": 7
-  },
-  { "mob": "exam_paper", "n": 18, "rect": [ -12, -62, 80, -14 ], "respawn": 9
-  },
-  { "mob": "eraser_golem", "n": 15, "rect": [ -12, -118, 80, -68 ], "respawn": 11
-  },
-  { "mob": "calc_bug", "n": 13, "rect": [ -12, -170, 80, -124 ], "respawn": 13
-  },
-  { "mob": "homework_king", "n": 1, "rect": [ 25, -152, 50, -140 ], "respawn": 120
-  },
-  { "mob": "meatball", "n": 10, "rect": [ -94, -118, -51, -82 ], "respawn": 12
-  },
-  { "mob": "chili", "n": 10, "rect": [ -94, -80, -51, -50 ], "respawn": 13
-  },
-  { "mob": "haunted_book", "n": 8, "rect": [ -76, -24, -48, 14 ], "respawn": 14
-  },
-  { "mob": "haunted_book", "n": 8, "rect": [ -42, 82, 14, 102 ], "respawn": 14
-  },
-  { "mob": "lab_flask", "n": 10, "rect": [ -16, 112, 62, 154 ], "respawn": 14
-  },
-  { "mob": "brick_golem", "n": 14, "rect": [ -50, -226, 90, -190 ], "respawn": 15
-  },
-  { "mob": "site_robot", "n": 10, "rect": [ -34, -262, 68, -236 ], "respawn": 16
-  },
-  { "mob": "foreman", "n": 1, "rect": [ -10, -246, 40, -236 ], "respawn": 240
-  }
- ],
- "npcs": [
-  { "id": "shop", "x": -17, "z": 67, "look": 0.6, "color": "#ffb74d", "icon": "🛒", "name": { "th": "ป้าสหกรณ์", "en": "Co-op Auntie" }, "role": { "th": "ร้านค้า", "en": "Shop" }
-  },
-  { "id": "smith", "x": -4, "z": 73, "look": -0.6, "color": "#7e9cf0", "icon": "🔧", "name": { "th": "ลุงภารโรงช่างซ่อม", "en": "Janitor Smith" }, "role": { "th": "ตีบวกอุปกรณ์", "en": "Refining" }
-  },
-  { "id": "class", "x": 3, "z": 69, "look": -0.4, "color": "#c06fe0", "icon": "🎓", "name": { "th": "ครูแนะแนว", "en": "Guidance Teacher" }, "role": { "th": "เปลี่ยนสายอาชีพ", "en": "Class Change" }
-  },
-  { "id": "storage", "x": -23, "z": 71, "look": 0.9, "color": "#6fc28a", "icon": "📦", "name": { "th": "พี่ล็อกเกอร์", "en": "Locker Keeper" }, "role": { "th": "คลังเก็บของ", "en": "Storage" }
-  },
-  { "id": "fusion", "x": 9, "z": 73, "look": -0.7, "color": "#ef7f5a", "icon": "⚗️", "name": { "th": "ครูแล็บเคมี", "en": "Chemistry Teacher" }, "role": { "th": "หลอมไอเทม", "en": "Fusion" }
-  },
-  { "id": "market", "x": -12, "z": 75.5, "look": 0.2, "color": "#4aa9d8", "icon": "🏪", "name": { "th": "ประธานสหกรณ์", "en": "Co-op President" }, "role": { "th": "ตลาดกลาง", "en": "Marketplace" }
-  }
- ],
- "shop": [
-  "potion_s",
-  "potion_m",
-  "potion_l",
-  "sp_drink",
-  "refine_stone",
-  "wood_ruler",
-  "pe_shirt",
-  "scout_hat",
-  "canvas_shoes",
-  "steel_pen",
-  "uniform",
-  "laser_pointer",
-  "racket",
-  "microphone",
-  "frying_pan"
- ]
+  "npcs": [
+    { "id": "shop", "x": -17, "z": 67, "look": 0.6, "color": "#ffb74d", "icon": "🛒", "name": { "th": "ป้าสหกรณ์", "en": "Co-op Auntie" }, "role": { "th": "ร้านค้า", "en": "Shop" } },
+    { "id": "smith", "x": -4, "z": 73, "look": -0.6, "color": "#7e9cf0", "icon": "🔧", "name": { "th": "ลุงภารโรงช่างซ่อม", "en": "Janitor Smith" }, "role": { "th": "อัปเกรดอาวุธ", "en": "Upgrades" } }
+  ],
+  "shop": ["potion_s", "potion_m", "sp_drink", "wood_ruler", "pe_shirt", "scout_hat", "steel_pen", "uniform"]
 }

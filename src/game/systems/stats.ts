@@ -1,36 +1,28 @@
-import { CLASSES, ITEMS, REFINE, SKILLS } from '../data/index.ts';
-import { SLOTS, STAT_KEYS, type Character, type Derived, type Item, type Mods, type StatKey } from '../types.ts';
-import { TIER_MUL } from './inventory.ts';
+import { ITEMS } from '../data/index.ts';
+import { SLOTS, STAT_KEYS, type Character, type Derived, type StatKey } from '../types.ts';
 export const MAX_LV = 50;
-export const expNeed = (lv: number) => Math.floor(38 * Math.pow(lv, 1.72) * (lv > 15 ? 1 + (lv - 15) * 0.04 : 1));
+export const expNeed = (lv: number) => Math.floor(38 * Math.pow(lv, 1.72));
 export const jobNeed = (lv: number) => Math.floor(26 * Math.pow(lv, 1.62));
-export interface GearStat { atk: number; matk: number; def: number; hp: number; crit: number; flee: number; dropRate: number; s: Record<StatKey, number> }
-/** ค่าจริงของอุปกรณ์หนึ่งชิ้น = ฐาน × Tier + ผลตีบวก + Random Option */
-export function gearStat(it: Item): GearStat {
-  const d = ITEMS[it.id], m = TIER_MUL[(it.tier ?? 1) - 1], r = it.refine ?? 0, up = (v = 0) => v ? v * m * (1 + r * REFINE.stat.mul) + r * REFINE.stat.flat : 0;
-  const g: GearStat = { atk: up(d.atk), matk: up(d.matk), def: up(d.def), hp: (d.hp ?? 0) * m * (1 + r * 0.05), crit: 0, flee: 0, dropRate: 0, s: { str: 0, agi: 0, vit: 0, dex: 0, int: 0, luk: 0 } };
-  for (const k of STAT_KEYS) g.s[k] = Math.round((d[k] ?? 0) * m);
-  for (const o of it.opts ?? []) if (o.k in g.s) g.s[o.k as StatKey] += o.v; else if (o.k === 'crit' || o.k === 'flee' || o.k === 'dropRate') g[o.k] += o.v / 100; else g[o.k as 'atk' | 'matk' | 'def' | 'hp'] += o.v;
-  return g;
+export const UP_ATK = 4;
+/** ค่าสถานะรวม = ที่อัปเอง + อุปกรณ์ */
+export function totalStats(c: Character): Record<StatKey, number> {
+  const s = { ...c.stats };
+  for (const sl of SLOTS) { const it = c.equip[sl]; if (it) for (const k of STAT_KEYS) s[k] += ITEMS[it.id][k] ?? 0; }
+  return s;
 }
-/** พาสซีฟที่ปลดแล้วของสายปัจจุบัน */
-export const passives = (c: Character) => Object.keys(SKILLS).filter(k => SKILLS[k].kind === 'passive' && SKILLS[k].cls === c.cls && c.jobLv >= SKILLS[k].job);
-export function derive(c: Character, buffs: Mods[] = []): Derived {
-  const s = { ...c.stats }; let atk = 0, matk = 0, def = 0, hp = 0, crit = 0, flee = 0, drop = 0;
-  for (const sl of SLOTS) { const it = c.equip[sl]; if (!it) continue; const g = gearStat(it); atk += g.atk; matk += g.matk; def += g.def; hp += g.hp; crit += g.crit; flee += g.flee; drop += g.dropRate; for (const k of STAT_KEYS) s[k] += g.s[k]; }
-  const cls = CLASSES[c.cls], m: Required<Mods> = { atkPct: 0, matkPct: 0, defPct: 0, hpPct: 0, spPct: 0, aspdPct: 0, speedPct: 0, crit: 0, flee: 0, range: 0, dropRate: 0, coinRate: 0, refine: 0, feeCut: 0, spRegen: 0 };
-  for (const q of [cls.mods, ...passives(c).map(k => SKILLS[k].mods!), ...buffs]) for (const k in q) m[k as keyof Mods] += q[k as keyof Mods]!;
+export function derive(c: Character): Derived {
+  const s = totalStats(c); let atk = 0, matk = 0, def = 0, hp = 0;
+  for (const sl of SLOTS) { const it = c.equip[sl]; if (!it) continue; const d = ITEMS[it.id]; atk += (d.atk ?? 0) + (d.atk ? (it.up ?? 0) * UP_ATK : 0); matk += (d.matk ?? 0) + (d.matk ? (it.up ?? 0) * UP_ATK : 0); def += d.def ?? 0; hp += d.hp ?? 0; }
   return {
-    maxHp: Math.round((110 + c.lv * 16 + s.vit * 11 + hp) * (1 + m.hpPct)), maxSp: Math.round((40 + c.lv * 4 + s.int * 5) * (1 + m.spPct)),
-    atk: (7 + c.lv * 1.8 + s.str * 2.1 + s.dex * (cls.range > 5 ? 1.5 : 0.6) + atk) * (1 + m.atkPct), matk: (7 + c.lv * 1.8 + s.int * 2.3 + s.dex * 0.4 + matk) * (1 + m.matkPct),
-    def: (c.lv * 0.6 + s.vit * 0.9 + def) * (1 + m.defPct), crit: Math.min(0.7, 0.04 + s.luk * 0.005 + s.dex * 0.001 + crit + m.crit), critDmg: 1.6,
-    flee: Math.min(0.5, 0.02 + s.agi * 0.0045 + flee + m.flee), aspd: Math.min(3, (1.05 + s.agi * 0.014 + s.dex * 0.004) * (1 + m.aspdPct)), speed: Math.min(8.5, (6 + s.agi * 0.012) * (1 + m.speedPct)),
-    range: cls.range + m.range, basic: cls.basic, dropRate: Math.min(2.5, 1 + s.luk * 0.002 + drop + m.dropRate), coinRate: Math.min(2, 1 + m.coinRate), refine: m.refine, feeCut: Math.min(0.7, m.feeCut), spRegen: m.spRegen,
+    maxHp: Math.round(110 + c.lv * 16 + s.vit * 11 + hp), maxSp: Math.round(40 + c.lv * 4 + s.int * 5),
+    atk: 7 + c.lv * 1.8 + s.str * 2.1 + s.dex * 0.6 + atk, matk: 7 + c.lv * 1.8 + s.int * 2.3 + s.dex * 0.4 + matk,
+    def: c.lv * 0.6 + s.vit * 0.9 + def, crit: Math.min(0.6, 0.04 + s.luk * 0.005 + s.dex * 0.001), critDmg: 1.6,
+    flee: Math.min(0.45, 0.02 + s.agi * 0.0045), aspd: Math.min(2.6, 1.05 + s.agi * 0.014 + s.dex * 0.004), speed: Math.min(8, 6 + s.agi * 0.012), range: 2.3,
   };
 }
-/** แจกแต้มอัตโนมัติตามน้ำหนักของสายอาชีพ */
+/** แจกแต้มอัตโนมัติแบบสมดุลสายโจมตี */
 export function autoStats(c: Character): Partial<Record<StatKey, number>> {
-  const w = Object.entries(CLASSES[c.cls].auto) as [StatKey, number][], add: Partial<Record<StatKey, number>> = {};
+  const w: [StatKey, number][] = [['str', 4], ['agi', 2], ['vit', 3], ['dex', 1], ['luk', 1]]; const add: Partial<Record<StatKey, number>> = {};
   for (let i = 0; i < c.pts; i++) { let best = w[0][0], b = Infinity; for (const [k, q] of w) { const v = (c.stats[k] + (add[k] ?? 0)) / q; if (v < b) { b = v; best = k; } } add[best] = (add[best] ?? 0) + 1; }
   return add;
 }

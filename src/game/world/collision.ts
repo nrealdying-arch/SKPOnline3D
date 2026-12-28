@@ -33,12 +33,6 @@ export class Grid {
     }
     return moved;
   }
-  private mask: Uint8Array | null = null;
-  /** เดินจากจุด (ax,az) ไปถึงไหม: flood fill ครั้งเดียวแล้วจำไว้ ใช้คัดจุดเกิดมอนไม่ให้ไปอยู่ในห้องปิด */
-  connected(x: number, z: number, ax: number, az: number) {
-    if (!this.mask) { const m = this.mask = new Uint8Array(this.w * this.h), s = this.idx(ax, az), q = [s]; m[s] = 1; while (q.length) { const k = q.pop()!, c = k % this.w, r = (k / this.w) | 0, y = (this.data[k] - 1) * this.step + this.y0; for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nc = c + dc, nr = r + dr, n = nr * this.w + nc; if (nc < 0 || nr < 0 || nc >= this.w || nr >= this.h || m[n] || !this.data[n] || !this.free(this.x0 + (nc + 0.5) * this.cell, this.z0 + (nr + 0.5) * this.cell, y)) continue; m[n] = 1; q.push(n); } } }
-    const k = this.idx(x, z); return k >= 0 && this.mask[k] === 1;
-  }
   /** จุดว่างที่ใกล้ที่สุด */
   nearestFree(x: number, z: number, max = 12): { x: number; z: number } | null {
     if (this.free(x, z)) return { x, z };

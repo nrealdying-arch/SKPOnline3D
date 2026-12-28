@@ -10,7 +10,7 @@ export const rng = (seed = 1) => () => { seed = (seed + 0x6d2b79f5) | 0; let t =
 /** เล่นด้วยบอทแบบไม่มีจอ: ใช้ AutoBot ตัวจริงกับ GameSim ตัวจริง */
 export function botRun(ch: Character, at: [number, number], seconds: number, onEvent: (e: GameEvent) => void = () => {}, seed = 1, each: (s: GameSim) => void = () => {}) {
   const sim = new GameSim(grid, rng(seed)); [ch.x, ch.z] = at; const p = sim.addPlayer(ch), bot = new AutoBot();
-  const s = { me: p, grid, get now() { return sim.now; }, *mobs() { for (const m of sim.mobs.values()) yield Object.assign(m, { dead: m.state === 'dead' }); }, mob: (id: string | null) => { const m = id ? sim.mobs.get(id) : undefined; return m && Object.assign(m, { dead: m.state === 'dead' }); } } as unknown as Session;
+  const s = { me: p, get now() { return sim.now; }, *mobs() { for (const m of sim.mobs.values()) yield Object.assign(m, { dead: m.state === 'dead' }); }, mob: (id: string | null) => { const m = id ? sim.mobs.get(id) : undefined; return m && Object.assign(m, { dead: m.state === 'dead' }); } } as unknown as Session;
   let path: { x: number; z: number }[] = []; bot.start(p.x, p.z);
   for (let t = 0; t < seconds; t += 0.05) {
     if (p.dead) { sim.command(p.id, { c: 'respawn' }); [p.x, p.z] = at; bot.start(p.x, p.z); }
