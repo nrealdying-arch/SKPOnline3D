@@ -1,0 +1,71 @@
+name: Deploy SKPOnline3D Client to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "pages-skponline3d"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VITE_BASE_PATH: /SKPOnline3D/
+      # Settings > Secrets and variables > Actions > Variables.
+      # Empty means the page runs without a server; it never falls back to localhost.
+      VITE_WS_URL: ${{ vars.VITE_WS_URL }}
+      VITE_API_URL: ${{ vars.VITE_API_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Check for committed secrets
+        run: npm run check:secrets
+
+      - name: Install client dependencies
+        run: npm ci
+
+      - name: Client tests
+        run: npm test
+
+      - name: Typecheck and build static client
+        run: npm run build
+
+      - name: Guard artifact (fail if server, env or secret files leaked)
+        run: npm run check:pages
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

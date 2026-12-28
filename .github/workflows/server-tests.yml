@@ -1,0 +1,65 @@
+name: SKPOnline3D Server Tests
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "server/**"
+      - "shared/**"
+      # The server reuses the game rules and the baked map.
+      - "src/game/**"
+      - ".github/workflows/server-tests.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "shared/**"
+      # The server reuses the game rules and the baked map.
+      - "src/game/**"
+      - ".github/workflows/server-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "server-tests-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  test-server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./server
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: server/package-lock.json
+
+      - name: Guard against accidental secrets or .env
+        working-directory: .
+        run: node scripts/check-secrets.mjs
+
+      - name: Install server dependencies
+        run: npm ci
+
+      - name: Typecheck server & shared schemas
+        run: npm run typecheck
+
+      - name: Run unit & marketplace/anti-cheat smoke tests
+        env:
+          NODE_ENV: test
+          CURRENCY_CODE: SKP_COIN
+          # Test values only. Never put a production secret in the test runner.
+          MARKETPLACE_LOCK_TIMEOUT_MS: "5000"
+          RATE_LIMIT_WINDOW_MS: "1000"
+          RATE_LIMIT_MAX_REQ: "20"
+        run: npm test

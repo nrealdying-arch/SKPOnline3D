@@ -1,0 +1,27 @@
+import type { Character, Cmd, Derived, GameEvent, Result } from '../types.ts';
+import type { Grid } from '../world/collision.ts';
+import { GameSim, type PlayerEnt } from './simulation.ts';
+import { writeSave } from './storage.ts';
+/** สิ่งที่ภาพ/HUD ต้องใช้จากมอนสเตอร์ */
+export interface MobView { id: string; kind: string; x: number; z: number; dir: number; hp: number; maxHp: number; moving: boolean; dead: boolean; weak?: { until: number } | null }
+export interface SelfView { id: string; ch: Character; d: Derived; x: number; z: number; dir: number; moving: boolean; dead: boolean; target: string | null; cds: Record<string, number>; buffs: Record<string, number> }
+/** ชั้นกลางระหว่างจอภาพกับตรรกะเกม: ออฟไลน์ = LocalSession, เฟส 3 จะเพิ่มตัวที่คุยกับเซิร์ฟเวอร์ */
+export interface Session {
+  me: SelfView; now: number; grid: Grid; testJob: boolean;
+  mobs(): Iterable<MobView>; mob(id: string | null): MobView | undefined;
+  input(mx: number, mz: number): void; cmd(c: Cmd): Promise<Result>; update(dt: number): GameEvent[]; save(): void;
+}
+export class LocalSession implements Session {
+  sim: GameSim; me: PlayerEnt; private saveIn = 5;
+  constructor(grid: Grid, ch: Character) { this.sim = new GameSim(grid); this.me = this.sim.addPlayer(ch); }
+  get testJob() { return this.sim.allowTestJob; }
+  get grid() { return this.sim.grid; }
+  get now() { return this.sim.now; }
+  *mobs() { for (const m of this.sim.mobs.values()) yield this.view(m); }
+  private view(m: { state: string } & Omit<MobView, 'dead'>): MobView { return Object.assign(m, { dead: m.state === 'dead' }); }
+  mob(id: string | null) { const m = id ? this.sim.mobs.get(id) : undefined; return m && this.view(m); }
+  input(mx: number, mz: number) { this.sim.input(this.me.id, mx, mz); }
+  async cmd(c: Cmd) { const r = this.sim.command(this.me.id, c); if (c.c !== 'target' && c.c !== 'skill' && r.ok) this.saveIn = Math.min(this.saveIn, 0.3); return r; }
+  update(dt: number) { this.sim.tick(dt); this.saveIn -= dt; if (this.saveIn <= 0) this.save(); const e = this.sim.events; this.sim.events = []; return e; }
+  save() { this.saveIn = 5; writeSave(this.me.ch); }
+}

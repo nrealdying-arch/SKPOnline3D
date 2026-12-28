@@ -1,0 +1,43 @@
+name: SKPOnline3D Client Checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "client-ci-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  client:
+    runs-on: ubuntu-latest
+    env:
+      VITE_BASE_PATH: /SKPOnline3D/
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Check for committed secrets
+        run: npm run check:secrets
+
+      - name: Install client dependencies
+        run: npm ci
+
+      - name: Client tests
+        run: npm test
+
+      - name: Typecheck and build
+        run: npm run build
+
+      - name: Guard artifact
+        run: npm run check:pages
