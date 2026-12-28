@@ -1,6 +1,7 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { Client, gear, sleep, workspace, type App } from "./helpers.ts";
+import { WORLD } from "../../src/game/data/index.ts";
 
 const ws = workspace();
 let app: App;
@@ -62,6 +63,32 @@ describe("Movement", () => {
 });
 
 describe("Combat is decided by the server", () => {
+  it("the five new classes: only at Job 10 beside the teacher, cooldown and stun decided here, coins untouched", async () => {
+    for (const [i, [cls, slot1, slot2]] of ([["gifted", "gif_focus", "gif_overclock"], ["sci_math", "sci_vector", "sci_matrix"], ["health_sci", "hea_pulse", "hea_antidote"], ["ind_tech", "ind_slam", "ind_shield"], ["m_ep", "mep_dual", "mep_call"]] as const).entries()) {
+      const a = await join("cls" + i), p = ent(a), sim = app.gate.channels[0].sim, coin = p.ch.coin;
+      assert.equal((await a.cmd({ c: "job", cls })).ok, false);
+      const npc = WORLD.npcs.find((q) => q.id === "class")!;
+      put(a, npc.x, npc.z + 1);
+      assert.equal((await a.cmd({ c: "job", cls })).ok, false);
+      assert.equal((await a.cmd({ c: "job", cls, test: true })).ok, false);
+      p.ch.jobLv = 10;
+      assert.equal((await a.cmd({ c: "job", cls })).ok, true);
+      assert.deepEqual([p.ch.cls, p.ch.coin, p.ch.bar[0]], [cls, coin, slot1]);
+      p.ch.jobLv = 5;
+      assert.equal((await a.cmd({ c: "bar", slot: 1, skill: slot2 })).ok, true);
+      const m = [...sim.mobs.values()].find((q) => q.kind === "eraser_golem" && q.state === "idle")!;
+      put(a, m.x + 1.5, m.z);
+      m.hp = m.maxHp = 1e9;
+      await a.cmd({ c: "target", id: m.id });
+      for (const slot of [0, 1]) {
+        p.ch.sp = p.d.maxSp;
+        assert.equal((await a.cmd({ c: "skill", slot })).ok, true, cls + slot);
+        assert.equal((await a.cmd({ c: "skill", slot })).err, "cooldown");
+      }
+      if (cls === "gifted") assert.ok(m.stun > sim.now);
+      assert.equal(p.ch.coin, coin);
+    }
+  });
   it("skill spam gives no more casts than the cooldown allows, and damage comes from the server", async () => {
     const a = await join("spammer"), p = ent(a), sim = app.gate.channels[0].sim;
     const m = [...sim.mobs.values()].find((q) => q.kind === "eraser_golem" && q.state !== "dead")!;

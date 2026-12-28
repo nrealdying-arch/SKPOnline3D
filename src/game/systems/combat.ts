@@ -11,7 +11,7 @@ export function playerHit(d: Derived, m: MonsterDef, mult: number, stat: 'atk' |
 }
 export function monsterHit(m: MonsterDef, d: Derived, rng: Rng, atkPct = 0): Hit {
   if (rng() < d.flee) return { n: 0, crit: false, miss: true };
-  return { n: Math.max(1, Math.round(m.atk * (1 + atkPct) * (0.88 + rng() * 0.24) * mitig(d.def))), crit: false, miss: false };
+  return { n: Math.max(1, Math.round(m.atk * (1 + atkPct) * (0.88 + rng() * 0.24) * mitig(d.def) * (1 - d.guard))), crit: false, miss: false };
 }
 /** ตัวคูณ EXP ตามผลต่างเลเวล กันฟาร์มมอนเลเวลต่ำ/ลากมอนเลเวลสูงเกินไป */
 export const levelFactor = (lv: number, mob: number) => { const d = lv - mob; return d > 12 ? 0.1 : d > 6 ? 0.5 : d < -10 ? 0.5 : 1; };

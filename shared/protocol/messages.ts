@@ -1,5 +1,5 @@
 import type { BotConfig, Character, Cmd, GameEvent, Result } from '../../src/game/types.ts';
-export const PROTOCOL_V = 1;
+export const PROTOCOL_V = 2;
 export const SNAP_MS = 100, MOVE_MS = 50, AOI = 46, MAX_REMOTE = 40, MAX_MSG_BYTES = 8192, MAX_MOVES = 60;
 export type ChatScope = 'zone' | 'global' | 'party' | 'guild';
 export type Rank = 'leader' | 'officer' | 'member';
@@ -44,4 +44,4 @@ export type ServerMsg =
   | { t: 'kick'; why: string }
   | { t: 'pong'; c: number; at: number };
 export type { BotConfig, Character, Cmd, GameEvent, Result };
-export const F_MOVING = 1, F_DEAD = 2, F_DRONE = 4, F_WEAK = 8;
+export const F_MOVING = 1, F_DEAD = 2, F_DRONE = 4, F_WEAK = 8, F_STUN = 16;

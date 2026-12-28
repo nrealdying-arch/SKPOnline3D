@@ -14,16 +14,20 @@ export interface Opt { k: OptKey; v: number }
 /** ไอเทมจริงแต่ละชิ้น (uid ไม่ซ้ำ): อุปกรณ์ qty = 1 เสมอ, ของใช้/วัตถุดิบซ้อนกันได้ */
 export interface Item { uid: string; id: string; qty: number; tier?: number; refine?: number; opts?: Opt[]; lock?: boolean }
 export interface SkillDef {
-  cls: string; job: number; name: L10n; desc: L10n; icon: string; kind: 'dmg' | 'heal' | 'buff' | 'debuff' | 'passive'; target: 'enemy' | 'aoe' | 'splash' | 'self' | 'party';
-  hits?: number; mods?: Mods; debuff?: { atkPct?: number; defPct?: number }; dur?: number; drone?: number;
+  cls: string; job: number; name: L10n; desc: L10n; icon: string; kind: 'dmg' | 'heal' | 'buff' | 'debuff' | 'field' | 'passive' | 'status'; target: 'enemy' | 'aoe' | 'splash' | 'self' | 'party';
+  hits?: number; mods?: Mods; debuff?: { atkPct?: number; defPct?: number; slow?: number }; dur?: number; drone?: number;
+  /** multMax = สุ่มแรงระหว่าง mult ถึงค่านี้, perM = แรงขึ้นต่อระยะ 1 ม., stat2 = ค่าที่ใช้กับนัดที่สอง */
+  multMax?: number; perM?: number; stat2?: 'atk' | 'matk';
+  /** foeR = รัศมีรอบตัวที่โดนมอน, stun = วินาที, tick/ticks = สนามดาเมจทุก 1 วิ, dot = เสีย HP ต่อวินาที (สถานะผิดปกติ) */
+  foeR?: number; stun?: number; taunt?: boolean; cleanse?: boolean; tick?: number; ticks?: number; dot?: number;
   mult?: number; stat?: 'atk' | 'matk'; range?: number; radius?: number; pct?: number; sp: number; cd: number;
 }
 export interface MonsterDef {
   name: L10n; model: string; color: string; scale: number; lv: number; hp: number; atk: number; def: number; exp: number;
-  coin: number[]; gear: number; speed: number; aggro: number; boss?: boolean; drops: [string, number][];
+  coin: number[]; gear: number; speed: number; aggro: number; boss?: boolean; ail?: { id: string; p: number; dur: number }; drops: [string, number][];
 }
 /** ตัวปรับค่าจากสายอาชีพ/พาสซีฟ/บัฟ (บวกสะสมกัน) */
-export type Mods = Partial<Record<'atkPct' | 'matkPct' | 'defPct' | 'hpPct' | 'spPct' | 'aspdPct' | 'speedPct' | 'crit' | 'flee' | 'range' | 'dropRate' | 'coinRate' | 'refine' | 'feeCut' | 'spRegen', number>>;
+export type Mods = Partial<Record<'atkPct' | 'matkPct' | 'defPct' | 'hpPct' | 'spPct' | 'aspdPct' | 'speedPct' | 'crit' | 'flee' | 'range' | 'dropRate' | 'coinRate' | 'refine' | 'feeCut' | 'spRegen' | 'guard' | 'healPct' | 'triage' | 'ward' | 'streak' | 'intAtk', number>>;
 export interface ClassDef { name: L10n; icon: string; desc: L10n; basic: 'atk' | 'matk'; range: number; mods: Mods; auto: Partial<Record<StatKey, number>>; look: { top: string; top2: string; hat: string; bottom: string; tool: string } }
 export interface BotConfig { radius: number; hpPct: number; spPct: number; order: number[]; useSkill: boolean[] }
 export interface Character {
@@ -33,6 +37,8 @@ export interface Character {
 }
 export interface Derived {
   maxHp: number; maxSp: number; atk: number; matk: number; def: number; crit: number; critDmg: number; flee: number; aspd: number; speed: number; range: number; basic: 'atk' | 'matk'; dropRate: number; coinRate: number; refine: number; feeCut: number; spRegen: number;
+  /** ลดดาเมจที่รับ, เพิ่มแรงฮีล, ฮีลคนเจ็บหนัก, กันสถานะ, แรงขึ้นเมื่อตีเป้าเดิม */
+  guard: number; healPct: number; triage: number; ward: boolean; streak: number;
 }
 export type GameEvent =
   | { t: 'dmg'; on: 'm' | 'p'; id: string; by: string; n: number; crit: boolean; miss: boolean }

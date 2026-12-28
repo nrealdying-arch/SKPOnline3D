@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ACTOR_MAT } from './mesh.ts';
 import { classLook, geos, type Human } from './player.ts';
-/** วาดผู้เล่นคนอื่นทั้งหมดด้วย InstancedMesh แยกตามสาย × ชิ้นส่วน: 40 คนใช้ไม่เกิน 25 draw calls */
+/** วาดผู้เล่นคนอื่นทั้งหมดด้วย InstancedMesh แยกตามสาย × ชิ้นส่วน: 40 คนใช้ไม่เกิน 5 draw calls ต่อสายที่อยู่ในจอ */
 export class Crowd {
   private m = new Map<string, { mesh: THREE.InstancedMesh; n: number }[]>(); private g = new THREE.Group(); private max: number;
   constructor(scene: THREE.Scene, max = 48) { this.max = max; scene.add(this.g); }

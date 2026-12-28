@@ -5,7 +5,7 @@ import { makeGear, makeItem, sellPrice } from '../src/game/systems/inventory.ts'
 import { autoStats, expNeed } from '../src/game/systems/stats.ts';
 import { newCharacter } from '../src/game/systems/storage.ts';
 import { botRun, rng } from './helpers.ts';
-const W: Record<string, string> = { tech: 'laser_pointer', athlete: 'racket', scholar: 'microphone', merchant: 'frying_pan' };
+const W: Record<string, string> = { tech: 'laser_pointer', athlete: 'racket', scholar: 'microphone', merchant: 'frying_pan', gifted: 'microphone', sci_math: 'laser_pointer', health_sci: 'microphone', ind_tech: 'frying_pan', m_ep: 'laser_pointer' };
 /** บอทแต่ละสายฟาร์ม 5 นาทีในโซนที่เหมาะกับเลเวล: ต้องอยู่รอดได้ และไม่มีสายไหนทิ้งห่างเกินไป */
 it.each([[18, 'calc_bug', 2], [24, 'chili', 2], [33, 'lab_flask', 3], [42, 'site_robot', 4]] as const)('Lv.%i ที่ %s', (lv, mob, tier) => {
   const rate: Record<string, number> = {}, s = WORLD.spawns.find(q => q.mob === mob)!; for (const cls in W) {

@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import { AOI, F_DEAD, F_DRONE, F_MOVING, F_WEAK, MAX_REMOTE, type Move, type MobRow, type PlayerRow, type ServerMsg, type Snap } from '../../shared/protocol/messages.ts';
+import { AOI, F_DEAD, F_DRONE, F_MOVING, F_STUN, F_WEAK, MAX_REMOTE, type Move, type MobRow, type PlayerRow, type ServerMsg, type Snap } from '../../shared/protocol/messages.ts';
 import { GameSim, type PlayerEnt } from '../../src/game/systems/simulation.ts';
 import type { Character, GameEvent } from '../../src/game/types.ts';
 import type { Grid } from '../../src/game/world/collision.ts';
@@ -40,7 +40,7 @@ export class Channel {
   snapshot() {
     const now = this.sim.now; this.last = now; const ps = [...this.live.values()], pr = new Map<string, [string, PlayerRow, string]>();
     for (const q of ps) { const p = q.p, row: PlayerRow = [q.id, r2(p.x), r2(p.z), r2(p.dir), r2(p.ch.hp / p.d.maxHp), (p.moving ? F_MOVING : 0) | (p.dead ? F_DEAD : 0) | ((p.buffs.tech_drone ?? 0) > now ? F_DRONE : 0)]; pr.set(q.id, [JSON.stringify(row), row, JSON.stringify([p.ch.name, p.ch.cls, p.ch.lv, this.guildOf(q.id)])]); }
-    const mr = [...this.sim.mobs.values()].map(m => { const row: MobRow = [m.id, r2(m.x), r2(m.z), r2(m.dir), Math.ceil(m.hp), (m.moving ? F_MOVING : 0) | (m.state === 'dead' ? F_DEAD : 0) | (m.weak && m.weak.until > now ? F_WEAK : 0)]; return [m, JSON.stringify(row), row] as const; });
+    const mr = [...this.sim.mobs.values()].map(m => { const row: MobRow = [m.id, r2(m.x), r2(m.z), r2(m.dir), Math.ceil(m.hp), (m.moving ? F_MOVING : 0) | (m.state === 'dead' ? F_DEAD : 0) | (m.weak && m.weak.until > now ? F_WEAK : 0) | (m.stun > now ? F_STUN : 0)]; return [m, JSON.stringify(row), row] as const; });
     for (const l of ps) {
       if (!l.ws) { l.ev = []; continue; } if (l.ws.bufferedAmount > 200_000) { this.slow++; continue; }   // เน็ตช้า: ข้ามภาพนี้ไป ภาพถัดไปแทนกันได้
       const p = l.p, s: Snap = { t: 'snap', at: r4(now), a: l.ack, me: { x: r4(p.x), z: r4(p.z), hp: r2(p.ch.hp), sp: r2(p.ch.sp), tp: l.tp, tg: p.target, dead: p.dead } }, cur = new Set<string>(), out: PlayerRow[] = [], mob: MobRow[] = [];

@@ -5,7 +5,7 @@ import { Engine } from './core/engine.ts';
 import { BootError } from './core/load.ts';
 import { local, session } from './core/store.ts';
 import { Input } from './core/input.ts';
-import { ITEMS, MONSTERS, WORLD } from './data/index.ts';
+import { ITEMS, MONSTERS, SKILLS, WORLD } from './data/index.ts';
 import { ShotFx } from './entities/shotFx.ts';
 import { Overlay, type Tag } from './entities/floatingText.ts';
 import { MobActor, mobHeight } from './entities/monster.ts';
@@ -15,7 +15,7 @@ import { JOB_REQ } from './systems/classSystem.ts';
 import { AutoBot } from './systems/autoBot.ts';
 import { LocalMarketplace, clearMarket } from './services/marketplaceService.ts';
 import { LocalSession, type Session } from './systems/session.ts';
-import { TAB_KEY, claimTab, clearSave, loadSave, newCharacter, ownsTab } from './systems/storage.ts';
+import { TAB_KEY, TEST, claimTab, clearSave, loadSave, newCharacter, ownsTab } from './systems/storage.ts';
 import type { Cmd, GameEvent } from './types.ts';
 import { BagPanel } from './ui/bagPanel.ts';
 import { BotPanel } from './ui/botPanel.ts';
@@ -64,9 +64,9 @@ async function boot() {
   const bar = (k: number) => bootScreen.bar(k), slow = (n: number, of: number) => bootScreen.say(`${t('bs_slow')} (${n}/${of})`);
   try {
     bootScreen.say(t('bs_map')); bar(0.02); setup(); await campus.init(bar, slow); bootScreen.say(t('bs_near'));
-    const old = loadSave(), wantOnline = onlineConfigured && session.getItem(OFFLINE) !== '1'; let name = ''; await campus.preload(old?.x ?? WORLD.spawn[0], old?.z ?? WORLD.spawn[1], bar, slow);
+    const old = loadSave(), wantOnline = onlineConfigured && !TEST && session.getItem(OFFLINE) !== '1'; let name = ''; await campus.preload(old?.x ?? WORLD.spawn[0], old?.z ?? WORLD.spawn[1], bar, slow);
     if (wantOnline) { if (!hasDevice()) name = await bootScreen.ask(); bootScreen.say(t('cn_connecting')); try { const s = await connect(name); await campus.preload(s.me.x, s.me.z, bar, slow); return play(s); } catch (e) { if (e instanceof BootError) throw e; console.warn('online unavailable', e); } }
-    const ch = old ?? newCharacter(name || await bootScreen.ask()); claimTab(); play(new LocalSession(campus.grid, ch));
+    const ch = old ?? newCharacter(name || await bootScreen.ask()); if (TEST && !old) Object.assign(ch, { lv: 20, jobLv: 10, pts: 80, coin: 20_000 }); claimTab(); play(new LocalSession(campus.grid, ch));
   } catch (e) { bootScreen.fail(e); }
 }
 
@@ -96,7 +96,7 @@ function play(s: Session) {
   let warn!: ConnectionBanner; const build = () => {
     hud.build(ui, menu); setPerf(perf); const root = $('hud'), banner = new ConnectionBanner(root); warn = banner;
     if (net) { const c = new ChatBox(root, (to, m) => net.chat(to, m)); if (chat) c.copyFrom(chat); chat = c; partyHud = new PartyHud(root); partyHud.draw(net); banner.bind(net, goOffline); }
-    else if (onlineConfigured) banner.offline(async () => { try { session.removeItem(OFFLINE); const r = await fetch(new URL('/healthz', import.meta.env.VITE_API_URL), { signal: AbortSignal.timeout(6000) }); if (!r.ok) return false; s.save(); location.reload(); return true; } catch { return false; } });
+    else if (TEST) banner.test(); else if (onlineConfigured) banner.offline(async () => { try { session.removeItem(OFFLINE); const r = await fetch(new URL('/healthz', import.meta.env.VITE_API_URL), { signal: AbortSignal.timeout(6000) }); if (!r.ok) return false; s.save(); location.reload(); return true; } catch { return false; } });
     else banner.solo();
     if (s instanceof LocalSession) { let told = false; s.onSaveFail = () => { if (told) return; told = true; if (ownsTab()) warn.noSave(); else warn.otherTab(); }; if (!ownsTab()) s.onSaveFail(); }
   }; build();
@@ -125,15 +125,17 @@ function play(s: Session) {
     if (pendingNpc && Math.hypot((npcs.find(n => n.def.id === pendingNpc)!).def.x - p.x, (npcs.find(n => n.def.id === pendingNpc)!).def.z - p.z) < 2.6) { openNpc(pendingNpc); pendingNpc = null; path = []; }
     if (!path.length) return s.input(0, 0); const dx = path[0].x - p.x, dz = path[0].z - p.z, l = Math.hypot(dx, dz), slow = Math.min(1, l / (p.d.speed * dt)); s.input(dx / l * slow, dz / l * slow);
   };
+  const field = (e: { skill: string; x: number; z: number }) => { const k = SKILLS[e.skill]; if (k?.kind === 'field') fx.field(e.x, campus.grid.height(e.x, e.z) || 0, e.z, k.radius!, k.ticks!); };
   const onEvent = (e: GameEvent) => {
+    if (e.t === 'cast' && e.id === s.me.id) field(e);
     const mine = 'id' in e && e.id === s.me.id, py = () => (campus.grid.height(s.me.x, s.me.z) || 0) + 1.9;
     if (e.t === 'dmg' && e.on === 'm') { const a = actors.get(e.id); if (a) { a.flinch(); over.float(a.x, a.y + mobHeight(a.v.kind), a.z, e.miss ? t('miss') : fmt(e.n), e.miss ? 'miss' : e.crit ? 'crit' : 'hit'); } }
     else if (e.t === 'dmg' && mine) over.float(s.me.x, py(), s.me.z, e.miss ? t('dodge') : '-' + fmt(e.n), e.miss ? 'miss' : 'hurt');
-    else if (!mine) { if (!('id' in e)) return; const o = others.get(e.id); if (!o) return; if (e.t === 'swing') o.swing(); else if (e.t === 'cast') o.whirl(); else if (e.t === 'shot') { const a = actors.get(e.to); if (!e.drone) o.swing(); if (a) fx.shoot({ x: o.root.position.x, y: o.root.position.y + (e.drone ? 2 : 0.9), z: o.root.position.z }, a, e.drone ? 'drone' : 'tech'); } else if (e.t === 'level') over.float(o.root.position.x, o.root.position.y + 2.4, o.root.position.z, `Lv.${e.lv}`, 'level'); }
+    else if (!mine) { if (!('id' in e)) return; if (e.t === 'cast') field(e); const o = others.get(e.id); if (!o) return; if (e.t === 'swing') o.swing(); else if (e.t === 'cast') o.whirl(); else if (e.t === 'shot') { const a = actors.get(e.to); if (!e.drone) o.swing(); if (a) fx.shoot({ x: o.root.position.x, y: o.root.position.y + (e.drone ? 2 : 0.9), z: o.root.position.z }, a, e.drone ? 'drone' : 'tech'); } else if (e.t === 'level') over.float(o.root.position.x, o.root.position.y + 2.4, o.root.position.z, `Lv.${e.lv}`, 'level'); }
     else if (e.t === 'heal') over.float(s.me.x, py(), s.me.z, '+' + fmt(e.n), e.k === 'hp' ? 'heal' : 'sp');
-    else if (e.t === 'swing') me.swing(); else if (e.t === 'shot') { const a = actors.get(e.to); if (!e.drone) me.swing(); if (a) fx.shoot(e.drone ? fx.drone.position : { x: s.me.x, y: py() - 1.1, z: s.me.z }, a, e.drone ? 'drone' : s.me.ch.cls); } else if (e.t === 'cast') { me.whirl(); burstR = 0.01; }
+    else if (e.t === 'swing') me.swing(); else if (e.t === 'shot') { const a = actors.get(e.to); if (!e.drone) me.swing(); if (a) fx.shoot(e.drone ? fx.drone.position : { x: s.me.x, y: py() - 1.1, z: s.me.z }, a, e.drone ? 'drone' : s.me.ch.cls); } else if (e.t === 'cast') { me.whirl(); burstR = 0.01; (burst.material as THREE.MeshBasicMaterial).color.set(classLook(s.me.ch.cls).top); }
     else if (e.t === 'gain') { over.float(s.me.x, py() + 0.4, s.me.z, `+${fmt(e.exp)} EXP`, 'exp'); hud.line(`+${fmt(e.exp)} EXP${e.coin ? ` · +${fmt(e.coin)} 🪙` : ''}`); for (const i of e.items) chat?.add({ scope: 'loot', m: `${ITEMS[i.id].icon} ${itemName(i)}${i.qty > 1 ? ` ×${i.qty}` : ''}`, at: Date.now() }); for (const i of e.items) hud.line(`${ITEMS[i.id].icon} ${itemName(i)}`); if (bag.open) bag.render(); }
-    else if (e.t === 'level') { over.float(s.me.x, py() + 0.6, s.me.z, `${t('levelup')} ${e.lv}`, 'level'); burstR = 0.01; if (status.open) status.render(); }
+    else if (e.t === 'level') { over.float(s.me.x, py() + 0.6, s.me.z, `${t('levelup')} ${e.lv}`, 'level'); burstR = 0.01; (burst.material as THREE.MeshBasicMaterial).color.set('#ffe27a'); if (status.open) status.render(); }
     else if (e.t === 'dead') { path = []; follow = null; bot.stop(); for (const p of Panel.all) p.hide(); } else if (e.t === 'note') hud.toast(errText(e.key), 'bad');
   };
   addEventListener('pagehide', () => s.save()); document.addEventListener('visibilitychange', () => { if (document.hidden) s.save(); });
@@ -144,7 +146,7 @@ function play(s: Session) {
     blobs.begin(); tags.length = 0; blobs.add(p.x, y, p.z, 0.55); tags.push({ x: p.x, y: y + 2.05, z: p.z, name: `Lv.${p.ch.lv} ${p.ch.name}`, color: '#ffd9e8', hp: p.ch.hp / p.d.maxHp, hpColor: '#4fd07a', w: 52 });
     for (const n of npcs) { const ny = campus.grid.height(n.def.x, n.def.z) || 0, near = Math.hypot(n.def.x - p.x, n.def.z - p.z) < 55; n.h.root.visible = near; if (!near) continue; n.update(ny, dt); blobs.add(n.def.x, ny, n.def.z, 0.55); tags.push({ x: n.def.x, y: ny + 2, z: n.def.z, name: L(n.def.name), sub: `${n.def.icon} ${L(n.def.role)}`, color: '#fff3c4' }); }
     crowd.begin(); const here = new Set<string>(); for (const q of s.players()) { here.add(q.id); let o = others.get(q.id); if (!o) { others.set(q.id, o = new Human(classLook(q.cls))); o.root.rotation.y = q.dir; } const qy = campus.grid.height(q.x, q.z) || 0; o.place(q.x, qy, q.z, q.dir, dt); o.update(dt, q.moving, q.dead); crowd.add(o, q.cls); blobs.add(q.x, qy, q.z, 0.55); const mate = net?.party?.members.some(a => a.id === q.id); if (mate || Math.hypot(q.x - p.x, q.z - p.z) < 26) tags.push({ x: q.x, y: qy + 2.05, z: q.z, name: `Lv.${q.lv} ${q.name}`, sub: q.guild ? `‹${q.guild}›` : undefined, color: mate ? '#a8f0c0' : '#e4ecf7', hp: q.hp, hpColor: mate ? '#4fd07a' : '#8fc7a2', w: 44 }); } for (const k of others.keys()) if (!here.has(k)) others.delete(k); crowd.end();
-    for (const m of s.mobs()) { let a = actors.get(m.id); const near = Math.hypot(m.x - p.x, m.z - p.z) < 48; if (!near || (m.dead && !a)) { if (a) { engine.scene.remove(a.mesh); actors.delete(m.id); } continue; } if (!a) { actors.set(m.id, a = new MobActor(m)); engine.scene.add(a.mesh); } const my = campus.grid.height(a.x, a.z) || 0; a.update(m, my, dt); if (m.dead) { if (a.fade <= 0) { engine.scene.remove(a.mesh); actors.delete(m.id); } continue; } const d = MONSTERS[m.kind], sel = p.target === m.id; blobs.add(a.x, my, a.z, 0.62 * d.scale); if (sel || m.hp < m.maxHp || d.boss || Math.hypot(m.x - p.x, m.z - p.z) < 14) tags.push({ x: a.x, y: my + mobHeight(m.kind), z: a.z, name: `Lv.${d.lv} ${L(d.name)}`, color: d.lv > p.ch.lv + 5 ? '#ff9c9c' : '#ffffff', hp: m.hp / m.maxHp, w: d.boss ? 90 : 46, mark: sel }); if (sel) { ring.position.set(a.x, my + 0.05, a.z); ring.scale.setScalar(d.scale); } }
+    for (const m of s.mobs()) { let a = actors.get(m.id); const near = Math.hypot(m.x - p.x, m.z - p.z) < 48; if (!near || (m.dead && !a)) { if (a) { engine.scene.remove(a.mesh); actors.delete(m.id); } continue; } if (!a) { actors.set(m.id, a = new MobActor(m)); engine.scene.add(a.mesh); } const my = campus.grid.height(a.x, a.z) || 0; a.update(m, my, dt); if (m.dead) { if (a.fade <= 0) { engine.scene.remove(a.mesh); actors.delete(m.id); } continue; } const d = MONSTERS[m.kind], sel = p.target === m.id; blobs.add(a.x, my, a.z, 0.62 * d.scale); if (sel || m.hp < m.maxHp || d.boss || Math.hypot(m.x - p.x, m.z - p.z) < 14) tags.push({ x: a.x, y: my + mobHeight(m.kind), z: a.z, name: `${(m.stun ?? 0) > s.now ? '💫 ' : ''}Lv.${d.lv} ${L(d.name)}`, color: d.lv > p.ch.lv + 5 ? '#ff9c9c' : '#ffffff', hp: m.hp / m.maxHp, w: d.boss ? 90 : 46, mark: sel }); if (sel) { ring.position.set(a.x, my + 0.05, a.z); ring.scale.setScalar(d.scale); } }
     blobs.end(); ring.visible = !!p.target && actors.has(p.target); ring.rotation.y = now * 2; const mm = mark.material as THREE.MeshBasicMaterial; if (mark.visible) { mm.opacity -= dt * 1.6; mark.scale.setScalar(1 + (1 - mm.opacity) * 0.8); if (mm.opacity <= 0) mark.visible = false; }
     if (burstR > 0) { burstR += dt * 10; burst.visible = burstR < 4; burst.position.set(p.x, y + 0.1, p.z); burst.scale.setScalar(burstR); (burst.material as THREE.MeshBasicMaterial).opacity = 1 - burstR / 4; if (burstR >= 4) burstR = 0; }
     engine.renderer.render(engine.scene, cam.cam); over.draw(cam.cam, tags, dt);

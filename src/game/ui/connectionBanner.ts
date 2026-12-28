@@ -9,6 +9,7 @@ export class ConnectionBanner {
   hide() { this.el.hidden = true; }
   offline(retry: () => Promise<boolean>) { const go = async () => { this.show('wait', t('cn_connecting')); if (!await retry()) { this.show('bad', t('cn_still')); setTimeout(() => this.offline(retry), 2500); } }; this.show('off', t('cn_offline'), [t('cn_retry'), () => void go()]); }
   solo() { if (session.getItem('skp-solo-ok')) return; this.show('off', t('cn_solo'), [t('cn_ok'), () => { session.setItem('skp-solo-ok', '1'); this.hide(); }]); }
+  test() { this.show('off', t('cn_test'), [t('cn_exit'), () => { location.search = ''; }], [t('cn_ok'), () => this.hide()]); }
   otherTab() { this.show('bad', t('cn_tab'), [t('cn_here'), () => location.reload()]); }
   noSave() { this.show('bad', t('cn_nosave'), [t('cn_ok'), () => this.hide()]); }
   bind(s: NetSession, playOffline: () => void) {

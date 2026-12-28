@@ -1,5 +1,5 @@
 import { local } from '../core/store.ts';
-import type { L10n } from '../types.ts';
+import type { L10n, SkillDef } from '../types.ts';
 const D: Record<string, [string, string]> = {
   status: ['สเตตัส', 'Status'], bag: ['กระเป๋า', 'Bag'], bot: ['ตั้งค่าบอท', 'Bot Settings'], settings: ['ตั้งค่า', 'Settings'], lv: ['เลเวล', 'Lv.'], points: ['แต้มคงเหลือ', 'Points left'], auto: ['จัดให้อัตโนมัติ', 'Auto'], confirm: ['ยืนยัน', 'Confirm'], reset: ['ล้าง', 'Reset'],
   str: ['STR พลังโจมตีกายภาพ', 'STR physical attack'], agi: ['AGI ความเร็วและหลบหลีก', 'AGI speed & evasion'], vit: ['VIT เลือดและป้องกัน', 'VIT health & defense'], dex: ['DEX ความแม่นและความเร็วตี', 'DEX precision'], int: ['INT เวทและ SP', 'INT magic & SP'], luk: ['LUK คริติคอล', 'LUK critical'],
@@ -112,6 +112,10 @@ const D: Record<string, [string, string]> = {
   bs_near: ["กำลังโหลดอาคารรอบตัว…","Loading nearby buildings…"],
   bs_slow: ["เน็ตช้า กำลังลองใหม่","Slow connection. Retrying"],
   cn_solo: ["โหมดเล่นคนเดียว บันทึกในเครื่องนี้ (เซิร์ฟเวอร์ออนไลน์ยังไม่เปิด)","Single-player. Saved on this device (the online server is not open yet)"],
+  cn_test: ["ห้องทดสอบ: ตัวละครแยกจากของจริง เปลี่ยนสายได้ทันทีในหน้าต่างสายอาชีพ","Test room: separate character. Change class at once in the Class window"],
+  cn_exit: ["ออก","Exit"],
+  cd: ["คูลดาวน์","Cooldown"],
+  sec: ["วิ","s"],
   cn_ok: ["รับทราบ","OK"],
   cn_tab: ["เกมนี้เปิดอยู่ในอีกแท็บ แท็บนี้หยุดบันทึกแล้ว","The game is open in another tab. This tab no longer saves"],
   cn_nosave: ["เบราว์เซอร์ไม่ให้บันทึกข้อมูล ปิดหน้านี้แล้วตัวละครจะหาย","This browser blocks saving. Your character will be lost when you close the page"],
@@ -250,3 +254,6 @@ export const t = (k: string) => D[k]?.[lang.cur === 'th' ? 0 : 1] ?? k;
 export const L = (n: L10n) => n[lang.cur];
 export const fmt = (n: number) => Math.floor(n).toLocaleString('en-US');
 export const errText = (e: string) => D['e_' + e] ? t('e_' + e) : e;
+/** ค่าใช้และคำอธิบายสกิลชุดเดียว ใช้ทั้งหน้าสายอาชีพและ tooltip บน HUD */
+export const skillCost = (s: SkillDef) => `SP ${s.sp} · ${t('cd')} ${s.cd} ${t('sec')}`;
+export const skillTip = (s: SkillDef) => `${L(s.name)}: ${L(s.desc)} (${skillCost(s)})`;

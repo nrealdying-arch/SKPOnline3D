@@ -2,7 +2,10 @@ import { local, type SafeStore } from '../core/store.ts';
 import type { Character } from '../types.ts';
 import { migrate } from './character.ts';
 export { MIGRATIONS, SAVE_V, defaultBot, migrate, newCharacter } from './character.ts';
-export const SAVE_KEY = 'skp-online-save', MARKET_KEY = 'skp-online-market', TX_KEY = 'skp-online-tx', TAB_KEY = 'skp-online-tab';
+/** ห้องทดสอบ (เปิดด้วย ?test): เล่นออฟไลน์ด้วยเซฟแยกชุด ตัวละครจริงไม่ถูกแตะ */
+export const TEST = typeof location !== 'undefined' && new URLSearchParams(location.search).has('test');
+const P = TEST ? 'skp-online-test-' : 'skp-online-';
+export const SAVE_KEY = P + 'save', MARKET_KEY = P + 'market', TX_KEY = P + 'tx', TAB_KEY = P + 'tab';
 type Kv = Pick<SafeStore, 'getItem' | 'setItem' | 'removeItem'>;
 /** ตลาดกับตัวละครอยู่คนละช่อง: เขียนทั้งคู่ลงบันทึกเดียวก่อน ถ้าหน้าเว็บถูกปิดกลางคัน รอบหน้าทำต่อจนครบ ของจึงไม่เบิ้ลและไม่หาย */
 export function commitTrade(c: Character, market: string, kv: Kv = local): boolean {

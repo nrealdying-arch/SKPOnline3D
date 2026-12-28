@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { WebSocket } from "ws";
-import type { ServerMsg, Snap } from "../../shared/protocol/messages.ts";
+import { PROTOCOL_V, type ServerMsg, type Snap } from "../../shared/protocol/messages.ts";
 import { makeGear } from "../../src/game/systems/inventory.ts";
 import type { Character, Item, Result } from "../../src/game/types.ts";
 import { startServer } from "../src/app.ts";
@@ -80,7 +80,7 @@ export class Client {
       ws.once("open", () => ok());
       ws.once("error", no);
     });
-    ws.send(JSON.stringify({ t: "hello", v: 1, token: this.token }));
+    ws.send(JSON.stringify({ t: "hello", v: PROTOCOL_V, token: this.token }));
     this.welcome = (await this.wait((m) => m.t === "welcome")) as Extract<ServerMsg, { t: "welcome" }>;
     this.id = this.welcome.id;
     this.seq = 0;

@@ -1,4 +1,4 @@
-import { F_DEAD, F_DRONE, F_MOVING, F_WEAK, MAX_MOVES, MOVE_MS, PROTOCOL_V, type ChannelInfo, type ChatLine, type ChatScope, type GuildAct, type GuildState, type Move, type PartyAct, type PartyState, type ServerMsg, type Snap } from '../../../shared/protocol/index.ts';
+import { F_DEAD, F_DRONE, F_MOVING, F_STUN, F_WEAK, MAX_MOVES, MOVE_MS, PROTOCOL_V, type ChannelInfo, type ChatLine, type ChatScope, type GuildAct, type GuildState, type Move, type PartyAct, type PartyState, type ServerMsg, type Snap } from '../../../shared/protocol/index.ts';
 import { SKILLS } from '../data/index.ts';
 import type { MobView, PlayerView, SelfView, Session } from '../systems/session.ts';
 import { derive } from '../systems/stats.ts';
@@ -56,13 +56,14 @@ export class NetSession implements Session {
     for (const [id, [name, cls, lv, guild]] of Object.entries(m.pm ?? {})) { const o = this.ppl.get(id); if (o) Object.assign(o, { name, cls, lv, guild }); else this.ppl.set(id, { id, name, cls, lv, guild, x: 0, z: 0, dir: 0, hp: 1, moving: false, dead: false, drone: false }); }
     for (const [id, x, z, dir, hp, f] of m.p ?? []) { const o = this.ppl.get(id); if (!o) continue; o.hp = hp; o.moving = !!(f & F_MOVING); o.dead = !!(f & F_DEAD); o.drone = !!(f & F_DRONE); this.ip.push(id, m.at, { x, z, dir }); }
     for (const [id, [kind, maxHp]] of Object.entries(m.mm ?? {})) this.ents.set(id, { id, kind, maxHp, x: 0, z: 0, dir: 0, hp: maxHp, moving: false, dead: false, weak: null });
-    for (const [id, x, z, dir, hp, f] of m.m ?? []) { const o = this.ents.get(id); if (!o) continue; const back = o.dead && !(f & F_DEAD); o.hp = hp; o.moving = !!(f & F_MOVING); o.dead = !!(f & F_DEAD); o.weak = f & F_WEAK ? { until: this.now + 1 } : null; this.ip.push(id, m.at, { x, z, dir }, back); }
+    for (const [id, x, z, dir, hp, f] of m.m ?? []) { const o = this.ents.get(id); if (!o) continue; const back = o.dead && !(f & F_DEAD); o.hp = hp; o.moving = !!(f & F_MOVING); o.dead = !!(f & F_DEAD); o.weak = f & F_WEAK ? { until: this.now + 1 } : null; o.stun = f & F_STUN ? this.now + 1 : 0; this.ip.push(id, m.at, { x, z, dir }, back); }
     for (const id of m.g ?? []) { this.ppl.delete(id); this.ents.delete(id); this.ip.drop(id); } if (m.ev) this.ev.push(...m.ev);
   }
   private walk(p: { x: number; z: number }, m: Move) { const k = this.me.d.speed * m[2] / 1000; this.grid.move(p, m[0] / 100 * k, m[1] / 100 * k); }
   *mobs() { yield* this.ents.values(); }
   mob(id: string | null) { return id ? this.ents.get(id) : undefined; }
   players() { return this.ppl.values(); }
+  teamHp() { const me = this.me; return Math.min(100, ...(this.party?.members ?? []).filter(q => q.on && q.hp > 0 && q.id !== me.id && q.ch === this.channel && Math.hypot(q.x - me.x, q.z - me.z) < 12).map(q => q.hp / q.maxHp * 100)); }
   input(mx: number, mz: number) { this.mx = mx; this.mz = mz; }
   update(dt: number): GameEvent[] {
     const me = this.me, t = performance.now(); if (this.status !== 'online') return []; if (t - this.heard > 5000) { this.tr.close(); this.lost(); return []; }
